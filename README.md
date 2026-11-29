@@ -316,6 +316,27 @@ Cada veículo pode estimar a própria pose com o UKF do `robot_localization` em 
 Este UKF estima só a pose do próprio veículo, com GNSS, IMU e odometria. Ele ainda não usa a
 câmera nem a tag; a fusão da proposta com a tag do precedente é a F5.
 
+O `gnss_odometry`, que converte o fix em `odometry/gps`, é um nó em C++ (`ftl_localization` é um
+pacote `ament_cmake`); o comportamento é o da versão Python.
+
+**CPU do `gnss_odometry`, isolada.** O script `ftl_localization/scripts/measure_gnss_cpu.py` sobe o
+nó com `use_sim_time:=true` e o alimenta com `/clock` a 300 Hz, IMU a 100 Hz, `ftl/state_filter` a
+30 Hz e o fix a 5 Hz; imprime a CPU do processo do nó (`utime + stime` sobre o tempo de relógio).
+Rodado no container, com a máquina só para a medida:
+
+```bash
+python3 ftl_localization/scripts/measure_gnss_cpu.py --seconds 60
+```
+
+Medido em 2026-11-29, num i5-9600K (6 núcleos), três rodadas de 60 s por versão (CPU em núcleos):
+
+| Versão | Média | Medida 1 | Medida 2 | Medida 3 |
+|--------|-------|----------|----------|----------|
+| Python | 0,1501 | 0,1508 | 0,1502 | 0,1492 |
+| C++    | 0,0219 | 0,0218 | 0,0220 | 0,0220 |
+
+O C++ usa 85% menos CPU que o Python.
+
 - **O que o UKF funde e de onde**: a velocidade à frente e a de guinada da odometria (`odom`), o
   rumo e a velocidade de guinada da IMU (`imu/data`) e a posição do GNSS (`gnss/fix`), que o nó
   `gnss_odometry` converte na posição da base em `odometry/gps`. Roda em 2D, a 20 Hz, e não
