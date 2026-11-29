@@ -391,6 +391,40 @@ Medido em 24/11/2026. A meta do plano é 5 cm; o UKF fica perto dela e dentro do
 carrega 0,2–0,3 m do braço da antena girado só pelo rumo no relevo inclinado; a B0 fica congelada
 como está (D2).
 
+## Desempenho da simulação
+
+Uma corrida E1 (`world=citrus_farm_90.sdf`, 4 tratores, rota a 10,8 km/h, sensores `nominal`,
+IMU `mems`, odometria `field`, `ftl.localization=ukf`, `ftl.follower=trail`, sem GUI) no
+i5-9600K (6 núcleos, sem hyper-threading) com a RTX 3060, medida com `ps` antes e depois de uma
+janela de ~120 s, depois de 20 s simulados de aquecimento. "Antes" é 2026-11-28, com a CPU
+saturada; "depois", 2026-11-29, com as mudanças abaixo. Núcleos, somados por nome de processo:
+
+| processo | antes | depois |
+|---|---|---|
+| `gz sim` | 0,91 | 1,69 |
+| `sensors` | 1,48 | 0,83 |
+| `parameter_bridge` | 0,45 | 0,73 |
+| `camera_distortion` | 0,61 | 0,37 |
+| `trail_follower` | 0,39 | 0,31 |
+| `ukf_node` | 0,16 | 0,27 |
+| `road_follow` | 0,14 | 0,26 |
+| `route_driver` | 0,26 | 0,21 |
+| `gnss_odometry` | 0,64 | 0,20 |
+| `robot_state_publisher` | 0,12 | 0,16 |
+| `cmd_vel_limiter` | 0,40 | 0,12 |
+| `trail_publisher` | 0,08 | 0,06 |
+| total (de 6) | 5,67 | 5,23 |
+| **RTF** | 0,43 a 0,46 (campanha B0+E1) | **0,863** |
+
+A simulação ficou quase duas vezes mais rápida. O que mudou: o `sensors` e o
+`camera_distortion` (`agri_gazebo`) e o `trail_follower`, o `trail_publisher` e o `route_driver`
+deste repositório giram no `EventsExecutor` (`rclpy.experimental`), que não refaz o conjunto de
+espera a cada acordada — com tempo simulado, o executor padrão acorda o nó a cada `/clock`; o
+`cmd_vel_limiter` (`vehicle_control`) e o `gnss_odometry` viraram C++. A CPU de cada processo
+"depois" não se compara direto com a de "antes": com o RTF dobrado, cada segundo de relógio
+carrega quase o dobro de trabalho simulado, e por isso o `gz sim`, a ponte e o UKF sobem. Os nós
+da B0 (`pose_estimator` e `follower`) ficaram como estavam (D2).
+
 ## Cenário de experimento
 
 Um experimento sobe com um comando e um cenário. A configuração resolvida é gravada e publicada.

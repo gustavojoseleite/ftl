@@ -30,6 +30,7 @@ from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Odometry, Path
 import rclpy
 from rclpy.executors import ExternalShutdownException
+from rclpy.experimental import EventsExecutor
 from rclpy.node import Node
 
 
@@ -108,7 +109,9 @@ def main():
     rclpy.init()
     node = TrailPublisher()
     try:
-        rclpy.spin(node)
+        # O executor padrão refaz o conjunto de espera a cada acordada; com tempo
+        # simulado o nó acordaria a cada /clock.
+        rclpy.spin(node, executor=EventsExecutor())
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
