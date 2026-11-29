@@ -32,7 +32,7 @@ def test_ftl_arguments():
     config = resolve('single_120', {'convoy.followers': 2, 'ftl.localization': 'ukf'})
     assert ftl_arguments(config) == {'use_sim_time': 'true', 'leader': 'pickup',
                                      'followers': '2', 'localization': 'ukf',
-                                     'follower': 'pure_pursuit'}
+                                     'follower': 'pure_pursuit', 'road_follow': 'true'}
     default = ftl_arguments(resolve('single_120'))
     assert default['localization'] == 'pose_estimator'
     assert 'params_file' not in default

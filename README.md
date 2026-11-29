@@ -425,6 +425,10 @@ espera a cada acordada — com tempo simulado, o executor padrão acorda o nó a
 carrega quase o dobro de trabalho simulado, e por isso o `gz sim`, a ponte e o UKF sobem. Os nós
 da B0 (`pose_estimator` e `follower`) ficaram como estavam (D2).
 
+Com a rota ligada, o `road_follow` não sobe (`road_follow:=false`): quem dirige o líder é o
+`route_driver`, e o `road_follow` nunca dirigiu nos experimentos. Ficava a corrida inteira
+esperando a odometria, com os 0,26 núcleo da tabela, e publicava no mesmo `cmd_vel` do líder.
+
 ## Cenário de experimento
 
 Um experimento sobe com um comando e um cenário. A configuração resolvida é gravada e publicada.

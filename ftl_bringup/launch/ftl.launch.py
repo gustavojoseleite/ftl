@@ -12,6 +12,8 @@ O que roda:
                        (com `localization:=ukf`: o UKF e o gnss_odometry do ftl_localization,
                        que publicam o mesmo ftl/state, com covariância)
     o líder            road_follow      dirige pelos carreadores usando a câmera
+                       (com `road_follow:=false` fica de fora, como nos experimentos com rota,
+                       em que o route_driver dirige o líder)
     cada seguidor      follower         segue o caminho do veículo da frente a `gap`
                        (com `follower:=trail`: o trail_follower do ftl_trajectory segue o
                        trilho único que o trail_publisher do primeiro trator publica)
@@ -50,10 +52,11 @@ def launch_setup(context, *args, **kwargs):
     followers = [f"{arg('follower_prefix')}_{n + 1}" for n in range(int(arg("followers")))]
     common = [arg("params_file"), {"use_sim_time": arg("use_sim_time").lower() == "true"}]
 
-    nodes = [
-        Node(package="road_follow", executable="road_follow", name="road_follow",
-             namespace=leader, parameters=common, remappings=TF_REMAPS, output="screen"),
-    ]
+    nodes = []
+    if arg("road_follow").lower() == "true":
+        nodes.append(Node(package="road_follow", executable="road_follow", name="road_follow",
+                          namespace=leader, parameters=common, remappings=TF_REMAPS,
+                          output="screen"))
     localization = arg("localization")
     if localization not in ("pose_estimator", "ukf"):
         raise ValueError(f"localization: {localization!r} is not pose_estimator or ukf")
@@ -111,5 +114,8 @@ def generate_launch_description():
         DeclareLaunchArgument("follower", default_value="pure_pursuit",
                               description="pure_pursuit (B0, trail of the vehicle ahead) or "
                                           "trail (single trail from ftl_trajectory)."),
+        DeclareLaunchArgument("road_follow", default_value="true",
+                              description="false when another node drives the leader "
+                                          "(the route_driver of the experiments)."),
         OpaqueFunction(function=launch_setup),
     ])
