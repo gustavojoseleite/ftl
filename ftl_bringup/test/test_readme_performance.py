@@ -30,3 +30,10 @@ def test_table_lists_the_heavy_processes_before_and_after():
         assert process in names, process
     header = rows[0]
     assert 'antes' in header and 'depois' in header
+
+
+def test_section_says_road_follow_stays_out_with_a_route():
+    body = section()
+    assert 'road_follow:=false' in body
+    assert 'route_driver' in body
+    assert 'nunca dirigiu' in body

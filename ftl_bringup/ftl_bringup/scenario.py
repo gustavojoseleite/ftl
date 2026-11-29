@@ -230,11 +230,17 @@ def convoy_arguments(config):
 
 
 def ftl_arguments(config):
-    """Os argumentos de texto do `ftl.launch.py`."""
+    """
+    Os argumentos de texto do `ftl.launch.py`.
+
+    Com a rota ligada, quem dirige o líder é o `route_driver`, e o `road_follow` fica de fora: ele
+    só esperaria a odometria, gastando CPU e publicando no mesmo `cmd_vel`.
+    """
     args = {'use_sim_time': 'true', 'leader': config['convoy']['leader'],
             'followers': str(config['convoy']['followers']),
             'localization': config['ftl']['localization'],
-            'follower': config['ftl']['follower']}
+            'follower': config['ftl']['follower'],
+            'road_follow': 'false' if config['route']['enabled'] else 'true'}
     if config['ftl']['params_file']:
         args['params_file'] = config['ftl']['params_file']
     return args
