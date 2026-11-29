@@ -4,6 +4,7 @@ from ftl_template.logic import limit_rate
 from rcl_interfaces.msg import FloatingPointRange, ParameterDescriptor
 import rclpy
 from rclpy.executors import ExternalShutdownException
+from rclpy.experimental import EventsExecutor
 from rclpy.node import Node
 from std_msgs.msg import Float64
 
@@ -49,7 +50,9 @@ def main():
     rclpy.init()
     node = LimiterNode()
     try:
-        rclpy.spin(node)
+        # O executor padrão refaz o conjunto de espera a cada acordada; com tempo
+        # simulado o nó acordaria a cada /clock.
+        rclpy.spin(node, executor=EventsExecutor())
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
