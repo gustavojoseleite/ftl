@@ -56,6 +56,10 @@ def rms_rate(t, values):
     """
     Dá o RMS da derivada de uma série no tempo.
 
+    O bag às vezes grava duas mensagens do ``cmd_vel`` com o mesmo instante; a derivada entre
+    elas seria infinita. Por isso só ficam as amostras cujo instante passa do maior já visto, a
+    primeira de cada instante.
+
     Args:
         t: Os instantes, em s, crescentes.
         values: Os valores da série.
@@ -63,5 +67,10 @@ def rms_rate(t, values):
     Returns:
         O RMS de ``d(values)/dt``, na unidade da série por s.
     """
-    rate = np.gradient(np.asarray(values, dtype=float), np.asarray(t, dtype=float))
+    t = np.asarray(t, dtype=float)
+    values = np.asarray(values, dtype=float)
+    keep = np.ones(len(t), dtype=bool)
+    if len(t) > 1:
+        keep[1:] = t[1:] > np.maximum.accumulate(t)[:-1]
+    rate = np.gradient(values[keep], t[keep])
     return float(np.sqrt(np.mean(rate ** 2)))

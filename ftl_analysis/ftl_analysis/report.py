@@ -7,6 +7,7 @@ Uso: ``ros2 run ftl_analysis analyze <campanha> [--out <pasta>]``. A campanha te
 
 import argparse
 import logging
+import math
 from pathlib import Path
 
 from ftl_analysis.analysis import analyze_run
@@ -17,6 +18,32 @@ import yaml
 
 LOG = logging.getLogger('ftl_analysis')
 SUMMARY_COLUMNS = ['label', 'segment', 'vehicle', 'metric', 'n', 'mean', 'ci95']
+TIMING_COLUMNS = ['label', 'run', 'seed', 'duration', 'startup', 'sim_time', 'rtf', 'bag_rtf']
+
+
+def run_timing(folder):
+    """
+    Dá o ritmo de uma execução, lido do ``run.yaml`` e do ``bag/metadata.yaml``.
+
+    Args:
+        folder: A pasta da execução.
+
+    Returns:
+        ``duration``, ``startup``, ``sim_time`` e ``rtf``, do ``run.yaml`` (``nan`` quando faltam,
+        como nas campanhas gravadas antes deles), e ``bag_rtf``, a duração do bag sobre o
+        ``duration`` (``nan`` sem o metadata). O ``bag_rtf`` inclui a partida do Gazebo.
+    """
+    folder = Path(folder)
+    run = yaml.safe_load((folder / 'run.yaml').read_text(encoding='utf-8'))
+    timing = {name: float(run.get(name, math.nan))
+              for name in ('duration', 'startup', 'sim_time', 'rtf')}
+    timing['bag_rtf'] = math.nan
+    metadata = folder / 'bag' / 'metadata.yaml'
+    if metadata.exists() and timing['duration'] > 0:
+        info = yaml.safe_load(metadata.read_text(encoding='utf-8'))
+        nanoseconds = info['rosbag2_bagfile_information']['duration']['nanoseconds']
+        timing['bag_rtf'] = nanoseconds * 1e-9 / timing['duration']
+    return timing
 
 
 def find_runs(campaign, reasons=('done',)):
@@ -225,11 +252,15 @@ def main(argv=None):
     campaign = Path(args.campaign)
     out = Path(args.out) if args.out else campaign / 'analysis'
     frames = []
+    timings = []
     for folder in find_runs(campaign, tuple(args.reasons.split(','))):
         LOG.info('analyzing %s', folder)
         frame = analyze_run(folder)
         frame.insert(0, 'label', folder.parent.name)
         frames.append(frame)
+        seed = yaml.safe_load((folder / 'run.yaml').read_text(encoding='utf-8'))['seed']
+        timings.append({'label': folder.parent.name, 'run': f'{folder.parent.name}/{folder.name}',
+                        'seed': seed, **run_timing(folder)})
     if not frames:
         raise SystemExit(f'no finished runs under {campaign}')
     runs = pd.concat(frames, ignore_index=True)
@@ -237,6 +268,11 @@ def main(argv=None):
     out.mkdir(parents=True, exist_ok=True)
     runs.to_csv(out / 'metrics_runs.csv', index=False)
     summary.to_csv(out / 'metrics_summary.csv', index=False)
+    timing = pd.DataFrame(timings, columns=TIMING_COLUMNS)
+    timing.to_csv(out / 'timing.csv', index=False)
+    for label, group in timing.groupby('label', sort=False):
+        column = 'rtf' if group['rtf'].notna().any() else 'bag_rtf'
+        LOG.info('%s: %s %.3f (%d runs)', label, column, group[column].mean(), len(group))
     (out / 'table_lateral.tex').write_text(lateral_table(summary), encoding='utf-8')
     lateral_figure(summary, out / 'lateral_rmse.pdf')
     by_route = route_summary(runs)

@@ -104,7 +104,7 @@ campanha final (a B0 não mudou):
   intervalo de confiança de 95%.
 - `cmp_corner_cut.tex` e `cmp_summary.tex`: as tabelas acima.
 - Vídeos do Gazebo com os rastros dos tratores no chão, B0 e E1 na mesma volta (90°, c0,
-  semente 1).
+  semente 1), e os vídeos por reprodução da campanha v4 (abaixo).
 
 ## Como rodar
 Na raiz do workspace (`~/dev/ros2`), com nada mais rodando na máquina (uma volta já ocupa os
@@ -134,3 +134,30 @@ O vídeo do E1 com rastros sai do mesmo script da B0:
 NAME=e1_video EXTRA='ftl.localization=ukf ftl.follower=trail' docker/run.sh --name e1-video \
   bash -lc /workspace/src/ftl/docs/experimentos/b0-gazebo-video.sh
 ```
+
+### Vídeo por reprodução do bag
+
+Os vídeos acima rodam uma volta com o cliente gráfico aberto e a captura da tela ao lado, e
+essa carga muda o ritmo da simulação que está sendo gravada. O vídeo por reprodução roda
+depois da campanha, sobre uma execução já terminada, e nada dele roda ao lado da simulação
+medida.
+- **Como funciona:** o `gazebo-replay-video.sh` sobe o mesmo comboio da execução num Gazebo à
+  parte, com a física pausada. O `gazebo-replay-video.py` põe cada veículo, quadro a quadro, na
+  pose real gravada no bag (`/ground_truth/<veículo>/pose`), pelo serviço `set_pose_vector`.
+- **O que isso garante:** o vídeo mostra exatamente a execução que as métricas medem e anda no
+  tempo real da simulação, seja qual for o RTF com que ela rodou.
+- **Faixas e câmera:** as faixas no chão são as mesmas: a rota ideal em branco e o rastro de
+  cada trator em azul. A câmera segue o `tractor_3` de cima, a 26 m (`--target` e `--height`).
+- **Limitação:** as rodas não giram nem esterçam, porque só a pose do chassi é reproduzida.
+
+```bash
+docker/run.sh --name replay-video bash -lc "/workspace/src/ftl/docs/experimentos/\
+gazebo-replay-video.sh experiments/comparativa_v4/e1_p90_c0/1 experiments/videos_v4/e1_p90_c0"
+```
+
+Os dois argumentos são a pasta da execução e a dos vídeos, relativas ao workspace; os seguintes
+vão ao `.py` (`--curves 0,1`, o padrão, `--target`, `--height`, `--speed`). Cada curva vira um
+`curve_<n>.mp4`, do líder 30 m antes da entrada até 60 m depois da saída.
+
+Os vídeos da campanha v4 (semente 1, curvas 0 e 1, ~43 s cada) estão em
+`experiments/videos_v4/{b0,e1}_p90_{c0,field}/curve_{0,1}.mp4`.

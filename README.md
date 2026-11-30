@@ -504,12 +504,22 @@ e `--retries` (as repetições de uma execução `failed`; padrão 1). Cada exec
 `degradation.seed` igual à semente e `gui=false`.
 
 - **Pasta**: `<root>/<campaign>/<label>/<semente>/`, com `config.yaml` (a configuração resolvida),
-  `bag/` (o MCAP), `launch.log` e `run.yaml`.
-- **`run.yaml`**: `reason` (`done`, `timeout` ou `failed`), `duration` (s), `seed`, `commits` (o
-  `git rev-parse HEAD` de cada repositório de `FTL_WORKSPACE_SRC`, padrão `/workspace/src`) e
-  `attempts` (as tentativas feitas). O motivo do `attempts` (R7): uma partida do Gazebo falha às
+  `bag/` (o MCAP), `launch.log`, `run.yaml` e `clock.csv`.
+- **`run.yaml`**: `reason` (`done`, `timeout` ou `failed`), `duration` (s de parede, da partida ao
+  fim), `startup`, `sim_time`, `rtf`, `seed`, `commits` (o `git rev-parse HEAD` de cada
+  repositório de `FTL_WORKSPACE_SRC`, padrão `/workspace/src`) e `attempts` (as tentativas
+  feitas). O motivo do `attempts` (R7): uma partida do Gazebo falha às
   vezes sem culpa do experimento, e a repetição evita um buraco na campanha; o campo mostra
   quais execuções precisaram dela.
+- **Ritmo da simulação**: o `Deadline` mede o RTF da execução que valeu, pelo `/clock`:
+  - `startup`: os s de parede até o primeiro `/clock` (a partida do Gazebo e do comboio);
+  - `sim_time`: os s simulados do primeiro ao último `/clock`;
+  - `rtf`: o `sim_time` sobre os s de parede do primeiro `/clock` ao último avanço do relógio,
+    sem a partida.
+
+  O `clock.csv` da pasta guarda `wall,sim` a cada 10 s de parede, para ver se o ritmo mudou
+  durante a volta. A linha impressa por execução termina com `rtf=<valor>`, por exemplo
+  `/workspace/experiments/c1/single_120/1 done rtf=0.762`.
 - **Fim da execução**: o `route/done` do líder (`done`), o tempo limite (`timeout`: 2 vezes o
   tempo da volta à velocidade de cruzeiro mais 120 s; sem rota, 600 s) ou a morte do launch
   (`failed`). O tempo limite é medido no tempo simulado, pelo `/clock` (`Deadline`), e conta a
@@ -581,7 +591,11 @@ mostra o trecho pedido (por exemplo, `curve_0`) com uma folga de 5 m. A rota e o
   - `table_route.tex` e `route_error.pdf`: o erro à rota por rótulo e veículo, na ordem da fila,
     com o intervalo de confiança; nas retas, a média do `route_lateral_rmse` e, nas curvas, a do
     `route_corner_cut`. Servem para mostrar o problema da B0: o caminho real e a rota ideal
-    (plano, seção 8.7).
+    (plano, seção 8.7);
+  - `timing.csv`: o ritmo de cada execução (`label`, `run`, `seed`, `duration`, `startup`,
+    `sim_time`, `rtf` e `bag_rtf`), e o log dá a média do `rtf` por rótulo. As campanhas
+    gravadas antes do `rtf` têm só o `bag_rtf`, a duração do bag sobre o `duration`, que inclui
+    a partida e por isso fica abaixo do `rtf`.
 - **Caminho de cada veículo**: o estimado, o `ftl/state`, no ponto de referência, que é a antena
   projetada no chão (`ANTENNA`: 1,075 m à frente da base no trator e 1,545 m na pickup). A pose
   real, `/ground_truth/<v>/pose`, serve ao `estimation_rmse` e às métricas `route_`; ela nunca
@@ -615,7 +629,9 @@ mostra o trecho pedido (por exemplo, `curve_0`) com uma folga de 5 m. A rota e o
   `gamma_longitudinal`, a razão entre o RMS do erro do trator e o do precedente
   (`string_stability`); o comboio não amplifica o erro se for no máximo 1.
 - **Tempo**: o carimbo do cabeçalho da mensagem, e o de gravação sem cabeçalho; as séries do
-  `cmd_vel` usam o de gravação. Uma métrica sem o tópico que a alimenta fica fora da tabela.
+  `cmd_vel` usam o de gravação. Quando duas amostras do `cmd_vel` têm o mesmo instante de
+  gravação, fica a primeira; antes, a derivada saía infinita e o trecho ficava sem
+  `steer_rate_rms` e `accel_rms`. Uma métrica sem o tópico que a alimenta fica fora da tabela.
 - **Comparação com a B0**: as soluções seguintes rodam com os mesmos cenários e as mesmas sementes
   da B0, e a comparação é pareada pela semente, trecho a trecho e trator a trator (seção 8.4 do
   plano).
