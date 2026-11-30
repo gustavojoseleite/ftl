@@ -11,7 +11,7 @@ import py_compile
 
 DOCS = Path(__file__).resolve().parents[2] / 'docs' / 'experimentos'
 SCRIPT = DOCS / 'gazebo-replay-video.sh'
-COMMAND = 'gazebo-replay-video.sh experiments/comparativa_v4/e1_p90_c0/1'
+COMMAND = 'gazebo-replay-video.sh experiments/v3/e1_p90_c0/1'
 
 
 def test_scripts_exist_and_compile():
@@ -30,5 +30,5 @@ def test_comparativa_documents_the_replay():
     text = (DOCS / 'comparativa.md').read_text()
     assert COMMAND in text
     assert 'set_pose_vector' in text
-    assert 'experiments/videos_v4' in text
+    assert 'experiments/v3/videos' in text
     assert 'rodas' in text

@@ -104,7 +104,7 @@ campanha final (a B0 não mudou):
   intervalo de confiança de 95%.
 - `cmp_corner_cut.tex` e `cmp_summary.tex`: as tabelas acima.
 - Vídeos do Gazebo com os rastros dos tratores no chão, B0 e E1 na mesma volta (90°, c0,
-  semente 1), e os vídeos por reprodução da campanha v4 (abaixo).
+  semente 1), e os vídeos por reprodução da v3 (abaixo).
 
 ## Como rodar
 Na raiz do workspace (`~/dev/ros2`), com nada mais rodando na máquina (uma volta já ocupa os
@@ -112,17 +112,21 @@ Na raiz do workspace (`~/dev/ros2`), com nada mais rodando na máquina (uma volt
 
 ```bash
 docker/run.sh --no-gui --name comparativa bash -lc \
-  /workspace/src/ftl/docs/experimentos/comparativa.sh
+  "CAMPAIGN=v4 /workspace/src/ftl/docs/experimentos/comparativa.sh"
 ```
+
+Cada campanha é uma versão em `experiments/v<n>/`: `CAMPAIGN` é obrigatório e dá a pasta. O
+resultado do artigo está em `experiments/v2`, e a mesma campanha, refeita após as melhorias de
+desempenho, em `experiments/v3`; o índice das versões é o `experiments/README.md`.
 
 `CASE_LIST`, `WORLDS`, `CONDS` e `SEEDS` restringem a campanha (por exemplo, `CASE_LIST=e1
 WORLDS=60 CONDS=c0 SEEDS=2,3`). A análise e as figuras, no contêiner:
 
 ```bash
-ros2 run ftl_analysis analyze /workspace/experiments/comparativa \
-  --out /workspace/experiments/comparativa/analysis --reasons done
+ros2 run ftl_analysis analyze /workspace/experiments/v2 \
+  --out /workspace/experiments/v2/analysis --reasons done
 cd /workspace/experiments && python3 /workspace/src/ftl/docs/experimentos/comparativa-figuras.py \
-  comparativa --out comparativa/figuras
+  v2 --out v2/figuras
 ```
 
 As figuras da volta inteira leem os bags de 12 voltas e levam uns 15 minutos; `--seed` escolhe
@@ -152,12 +156,50 @@ medida.
 
 ```bash
 docker/run.sh --name replay-video bash -lc "/workspace/src/ftl/docs/experimentos/\
-gazebo-replay-video.sh experiments/comparativa_v4/e1_p90_c0/1 experiments/videos_v4/e1_p90_c0"
+gazebo-replay-video.sh experiments/v3/e1_p90_c0/1 experiments/v3/videos/e1_p90_c0"
 ```
 
 Os dois argumentos são a pasta da execução e a dos vídeos, relativas ao workspace; os seguintes
 vão ao `.py` (`--curves 0,1`, o padrão, `--target`, `--height`, `--speed`). Cada curva vira um
 `curve_<n>.mp4`, do líder 30 m antes da entrada até 60 m depois da saída.
 
-Os vídeos da campanha v4 (semente 1, curvas 0 e 1, ~43 s cada) estão em
-`experiments/videos_v4/{b0,e1}_p90_{c0,field}/curve_{0,1}.mp4`.
+Os vídeos da v3 (semente 1, curvas 0 e 1, ~43 s cada) estão em
+`experiments/v3/videos/{b0,e1}_p90_{c0,field}/curve_{0,1}.mp4`.
+
+### Vídeo com o OBS
+
+Para um vídeo ilustrativo, mais liso que o da reprodução, grava-se a tela de uma execução à
+parte, com o cliente gráfico aberto. Ela não é nenhuma execução da campanha e não grava bag. O
+cliente gráfico deixa a simulação mais lenta, mas o comportamento do comboio é o mesmo, porque o
+controle anda no tempo simulado.
+
+1. **Instalar o OBS** (uma vez, no host): `sudo apt install obs-studio`.
+2. **Configurar a gravação** (uma vez), em *Configurações*:
+   - *Saída* → modo *Avançado* → aba *Gravação*: formato `mkv` (não perde o arquivo se o OBS
+     fechar no meio; *Arquivo* → *Remux* converte para `mp4` depois), codificador
+     *NVIDIA NVENC H.264* (a placa de vídeo comprime, sem tirar processador do Gazebo), controle
+     de taxa *CQP*, nível 20.
+   - *Vídeo*: resolução base e de saída 1920×1080, 30 FPS.
+   - *Atalhos*: uma tecla para *Iniciar gravação* e outra para *Parar gravação*.
+3. **Abrir o caso**, na raiz do workspace e sem mais nada pesado rodando:
+   ```bash
+   docker/run.sh --name sim-gui bash -lc \
+     "/workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 c0"
+   ```
+   Argumentos: caso (`b0` ou `e1`), mundo (`90`, `60` ou `30`), condição (`c0` ou `field`),
+   semente (padrão 1) e alvo da câmera (padrão `tractor_3`; `none` deixa a câmera livre). Quando
+   o comboio aparece, o script põe a câmera seguindo o alvo de cima, a 26 m, e escreve
+   `câmera seguindo tractor_3`.
+4. **Capturar a janela**: em *Fontes*, **+** → *Captura de janela (Xcomposite)* → janela
+   *Gazebo Sim*. Botão direito na fonte → *Transformar* → *Ajustar à tela* (Ctrl+F). Para
+   cortar os painéis laterais, *Transformar* → *Editar transformação* → *Corte*.
+5. **Gravar**: o líder leva ~1 min até a primeira curva e a volta ~8 min de tempo simulado
+   (mais em tempo de relógio). Inicie a gravação um pouco antes da curva e pare depois da saída.
+   O vídeo fica na pasta de *Gravação* do OBS (por padrão, `~/Vídeos`).
+6. **Fechar**: `docker stop sim-gui`. Fechar só a janela não para a simulação.
+
+O vídeo anda no ritmo da simulação com a tela aberta, mais devagar que o tempo real: o RTF
+oscila entre ~0,5 e ~0,8. Para chegar perto do tempo real, acelere na edição, por exemplo
+`ffmpeg -i in.mp4 -filter:v "setpts=0.7*PTS" -an out.mp4`; como o RTF não é constante, a
+velocidade fica aproximada. Quando o vídeo precisa ser exatamente a execução medida, no tempo
+real, use a reprodução do bag acima.

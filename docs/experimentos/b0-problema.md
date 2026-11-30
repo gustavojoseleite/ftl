@@ -76,15 +76,15 @@ intervalo de confiança de 95% das 3 sementes:
 Com os repositórios limpos e enviados, na raiz do workspace (`~/dev/ros2`):
 
 ```bash
-scripts/experiment.sh b0_problema --dry-run      # grava o repos.lock da campanha
+scripts/experiment.sh v1 --dry-run      # grava o repos.lock da campanha
 docker/run.sh --no-gui --name b0-problema bash -lc \
-  /workspace/src/ftl/docs/experimentos/b0-problema.sh
-ros2 run ftl_analysis analyze experiments/b0_problema --out experiments/b0_problema/analysis
-ros2 run ftl_analysis plot_paths experiments/b0_problema/p90_c0/1 --out paths.pdf \
+  "CAMPAIGN=v1 /workspace/src/ftl/docs/experimentos/b0-problema.sh"
+ros2 run ftl_analysis analyze experiments/v1 --out experiments/v1/analysis
+ros2 run ftl_analysis plot_paths experiments/v1/p90_c0/1 --out paths.pdf \
   --segment curve_0
 ```
 
-As figuras e o vídeo do artigo, no contêiner, em `/workspace/experiments/b0_problema`:
+As figuras e o vídeo do artigo, no contêiner, em `/workspace/experiments/v1`:
 
 ```bash
 python3 /workspace/src/ftl/docs/experimentos/b0-figuras.py . --run p90_c0/1 --out analysis/artigo
@@ -94,7 +94,7 @@ python3 /workspace/src/ftl/docs/experimentos/b0-video.py p90_c0/1 \
 ```
 
 O vídeo do próprio Gazebo, com a câmera seguindo o T4, sai de uma execução extra da B0 com a
-mesma configuração (90°, c0, semente 1), em `experiments/b0_video`. Precisa de tela; a janela do
+mesma configuração (90°, c0, semente 1), em `experiments/tmp/b0_video`. Precisa de tela; a janela do
 Gazebo abre durante a gravação e é capturada pelo X11, porque o gz-sim 8 só grava vídeo pelo
 botão da GUI:
 
@@ -103,11 +103,12 @@ docker/run.sh --name b0-video bash -lc /workspace/src/ftl/docs/experimentos/b0-g
 ```
 
 `CURVES` escolhe as curvas (padrão `0,1`), e cada uma vira um `curve_<n>.mp4` em
-`experiments/b0_video/video`. O vídeo segue o relógio de parede.
+`experiments/tmp/b0_video/video`. O vídeo segue o relógio de parede. Os da v1 estão em
+`experiments/v1/videos`, e a execução que os gerou, em `experiments/v1/videos/execucao`.
 
 O `b0-video.py` aceita `--curves` (por exemplo, `0` só a primeira), `--speed` (segundos de
 simulação por segundo de vídeo; padrão 2) e `--fps`.
 
 O script roda as 18 execuções; `WORLDS`, `CONDS` e `SEEDS` restringem a campanha (por exemplo,
-`WORLDS=90 CONDS=c0 SEEDS=1` roda uma só). Os resultados ficam em `experiments/b0_problema/`,
-fora do git, com o `repos.lock` dos commits usados.
+`WORLDS=90 CONDS=c0 SEEDS=1` roda uma só). Os resultados ficam em `experiments/<CAMPAIGN>/`
+(os desta campanha, em `experiments/v1/`), fora do git, com o `repos.lock` dos commits usados.
