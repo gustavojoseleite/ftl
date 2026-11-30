@@ -43,7 +43,7 @@ def stop(process, wait=STOP_WAIT):
 
 
 def execute(run, limit, names):
-    """Roda uma execução; devolve o motivo do fim e a duração, em s de parede."""
+    """Roda uma execução; devolve o motivo do fim, a duração em s de parede e o ``Deadline``."""
     shutil.rmtree(run.path / 'bag', ignore_errors=True)
     run.path.mkdir(parents=True, exist_ok=True)
     config = scenario.resolve(run.scenario, run.overrides)
@@ -89,7 +89,7 @@ def execute(run, limit, names):
             rclpy.shutdown()
             stop(recorder)
             stop(launcher)
-    return reason, time.monotonic() - start
+    return reason, time.monotonic() - start, deadline
 
 
 def main():
@@ -116,14 +116,17 @@ def main():
         last = []
 
         def attempt():
-            reason, duration = execute(run, limit, names)
-            last.append(duration)
+            reason, duration, deadline = execute(run, limit, names)
+            last.append((duration, deadline))
             return reason
 
         reason, attempts = campaign.retry(attempt, args.retries)
-        campaign.write_run(run.path, reason, last[-1], run.seed, campaign.commits(src),
-                           attempts=attempts)
-        print(f'{run.path} {reason}', flush=True)
+        duration, deadline = last[-1]
+        timing = deadline.timing()
+        campaign.write_run(run.path, reason, duration, run.seed, campaign.commits(src),
+                           attempts=attempts, timing=timing)
+        campaign.write_clock(run.path, deadline.samples)
+        print(campaign.run_line(run.path, reason, timing), flush=True)
 
 
 if __name__ == '__main__':

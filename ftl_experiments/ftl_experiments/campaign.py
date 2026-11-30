@@ -4,7 +4,9 @@ Plano de uma campanha de experimentos: pastas, execuções pendentes, tópicos e
 Este módulo é Python puro, sem ``rclpy``; o comando ``run`` em ``cli.py`` o usa.
 """
 
+import csv
 from dataclasses import dataclass
+import math
 from pathlib import Path
 import subprocess
 
@@ -82,18 +84,22 @@ def time_limit(config):
     return 2.0 * length / cruise + START_MARGIN
 
 
-def write_run(path, reason, duration, seed, commits, attempts=None):
+def write_run(path, reason, duration, seed, commits, attempts=None, timing=None):
     """
     Grava o ``run.yaml`` na pasta; ``reason`` é ``done``, ``timeout`` ou ``failed``.
 
-    O campo ``attempts`` só é gravado quando ``attempts`` vem.
+    O campo ``attempts`` só é gravado quando ``attempts`` vem. Com ``timing`` (o
+    ``Deadline.timing()``), ``startup``, ``sim_time`` e ``rtf`` vão logo depois de ``duration``.
     """
     if reason not in REASONS:
         raise ValueError(f'reason must be one of {REASONS}, got {reason!r}')
     path = Path(path)
     path.mkdir(parents=True, exist_ok=True)
-    data = {'reason': reason, 'duration': float(duration), 'seed': seed,
-            'commits': dict(commits)}
+    data = {'reason': reason, 'duration': float(duration)}
+    for name in ('startup', 'sim_time', 'rtf'):
+        if timing and name in timing:
+            data[name] = float(timing[name])
+    data.update({'seed': seed, 'commits': dict(commits)})
     if attempts is not None:
         data['attempts'] = attempts
     (path / 'run.yaml').write_text(yaml.safe_dump(data, sort_keys=False), encoding='utf-8')
@@ -107,15 +113,19 @@ class Deadline:
         limit: O limite, em s simulados, contado a partir do primeiro ``/clock``.
         stall: Quanto o ``/clock`` pode ficar parado, em s de parede, antes de ``failed``.
         startup: Quanto o ``/clock`` pode demorar a começar, em s de parede.
+        every: O intervalo, em s de parede, entre duas amostras ``(parede, simulado)``.
     """
 
-    def __init__(self, limit, stall=60.0, startup=300.0):
+    def __init__(self, limit, stall=60.0, startup=300.0, every=10.0):
         self.limit = limit
         self.stall = stall
         self.startup = startup
+        self.every = every
         self.first = None  # primeiro tempo simulado visto
+        self.first_wall = None  # tempo de parede do primeiro /clock
         self.last = None  # último tempo simulado visto
         self.moved = 0.0  # tempo de parede em que o relógio avançou pela última vez
+        self.samples = []  # (parede, simulado) a cada ``every`` s de parede
 
     def check(self, sim, wall):
         """
@@ -133,6 +143,9 @@ class Deadline:
             return 'failed' if wall > self.startup else None
         if self.first is None:
             self.first = sim
+            self.first_wall = wall
+        if not self.samples or wall >= self.samples[-1][0] + self.every:
+            self.samples.append((wall, sim))
         if self.last is None or sim > self.last:
             self.last = sim
             self.moved = wall
@@ -141,6 +154,39 @@ class Deadline:
         if wall - self.moved > self.stall:
             return 'failed'
         return None
+
+    def timing(self):
+        """
+        Dá o ritmo da execução, ou ``{}`` se o ``/clock`` não chegou.
+
+        Returns:
+            ``startup``, os s de parede até o primeiro ``/clock``; ``sim_time``, os s simulados
+            do primeiro ao último ``/clock``; e ``rtf``, o ``sim_time`` sobre os s de parede do
+            primeiro ``/clock`` ao último avanço do relógio (``nan`` se ele não avançou).
+        """
+        if self.first is None:
+            return {}
+        sim_time = self.last - self.first
+        wall = self.moved - self.first_wall
+        return {'startup': self.first_wall, 'sim_time': sim_time,
+                'rtf': sim_time / wall if wall > 0 else math.nan}
+
+
+def write_clock(path, samples):
+    """Grava o ``clock.csv`` na pasta, com as amostras ``(parede, simulado)`` do ``Deadline``."""
+    with open(Path(path) / 'clock.csv', 'w', newline='', encoding='utf-8') as handle:
+        writer = csv.writer(handle)
+        writer.writerow(['wall', 'sim'])
+        writer.writerows(samples)
+
+
+def run_line(path, reason, timing):
+    """Dá a linha impressa por execução: a pasta, o motivo e, se houver, o ``rtf``."""
+    line = f'{path} {reason}'
+    rtf = timing.get('rtf') if timing else None
+    if rtf is not None and not math.isnan(rtf):
+        line += f' rtf={rtf:.3f}'
+    return line
 
 
 def retry(attempt, retries):
