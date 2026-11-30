@@ -3,11 +3,11 @@
 # Uso, na raiz do workspace e com tela:
 #   docker/run.sh --name b0-video bash -lc /workspace/src/ftl/docs/experimentos/b0-gazebo-video.sh
 # Argumentos extras vão para o b0-gazebo-video.py (por exemplo, --view chase).
-# Roda uma execução da B0 com a mesma configuração da campanha b0_problema (90°, c0, semente 1),
-# em experiments/b0_video, abre o cliente gráfico do Gazebo e grava as curvas (CURVES, padrão
-# 0,1) em experiments/b0_video/video. O servidor roda sem tela, como na campanha; só o cliente
+# Roda uma execução da B0 com a mesma configuração da campanha v1 (90°, c0, semente 1), em
+# experiments/tmp/b0_video, abre o cliente gráfico do Gazebo e grava as curvas (CURVES, padrão
+# 0,1) em experiments/tmp/b0_video/video. O servidor roda sem tela, como na campanha; só o cliente
 # gráfico usa o DISPLAY. Para outro caso, NAME dá a pasta (experiments/<NAME>) e EXTRA, as chaves
-# de cenário a mais; o E1 é NAME=e1_video EXTRA='ftl.localization=ukf ftl.follower=trail'.
+# de cenário a mais; o E1 é NAME=tmp/e1_video EXTRA='ftl.localization=ukf ftl.follower=trail'.
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 # O download às vezes chega corrompido (erro de hash do pip); três tentativas bastam.
 for _ in 1 2 3; do
@@ -16,9 +16,9 @@ for _ in 1 2 3; do
 done
 set -uo pipefail
 here=/workspace/src/ftl/docs/experimentos
-name=${NAME:-b0_video}
+name=${NAME:-tmp/b0_video}
 out=/workspace/experiments/$name
-export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-75} GZ_PARTITION=$name
+export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-75} GZ_PARTITION=${name//\//_}
 base='convoy.followers=4 route.enabled=true route.cruise_kmh=10.8'
 base+=' sensors.camera_mount=single sensors.profile=nominal'
 mkdir -p "$out"

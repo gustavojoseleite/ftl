@@ -7,11 +7,13 @@
 #   E1: UKF (ftl_localization) + trilho único do líder com amostragem adaptativa e CCMA
 # Rótulos: <caso>_p<ângulo>_<condição>, por exemplo e1_p90_field. Uma execução que termina em
 # `failed` (falha na partida da simulação) é guardada em <campanha>_falhas e refeita até 3 vezes.
+# A versão vem em CAMPAIGN, sem padrão, para não cair numa pasta antiga:
+#   CAMPAIGN=v4 comparativa.sh  (os resultados ficam em experiments/v4)
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-74} GZ_PARTITION=comparativa
 unset DISPLAY
-campaign=${CAMPAIGN:-comparativa}
+campaign=${CAMPAIGN:?defina CAMPAIGN, a versão da campanha; por exemplo CAMPAIGN=v4}
 root=/workspace/experiments
 base='convoy.followers=4 route.enabled=true route.cruise_kmh=10.8'
 base+=' sensors.camera_mount=single sensors.profile=nominal'

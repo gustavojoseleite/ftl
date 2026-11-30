@@ -4,7 +4,7 @@
 #   docker/run.sh --name replay-video bash -lc "/workspace/src/ftl/docs/experimentos/\
 #     gazebo-replay-video.sh <execução> <pasta> [--curves 0,1]"
 # A execução e a pasta dos vídeos são relativas ao workspace (por exemplo,
-# experiments/comparativa_v4/e1_p90_c0/1 e experiments/videos_v4/e1_p90_c0); os argumentos
+# experiments/v3/e1_p90_c0/1 e experiments/v3/videos/e1_p90_c0); os argumentos
 # seguintes vão para o gazebo-replay-video.py. Eles vêm na linha de comando porque o
 # docker/run.sh não repassa variáveis de ambiente ao contêiner.
 # Sobe o mesmo comboio da execução (os argumentos saem do config.yaml dela), com o servidor sem
