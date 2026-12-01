@@ -22,6 +22,7 @@ ftl_msgs/         as mensagens que ligam os módulos da solução
 ftl_route_driver/ o motorista roteirizado do líder: percorre a rota do mundo sozinho
 ftl_template/     o pacote modelo: copie-o para começar um pacote novo
 ftl_trajectory/   o trilho único: amostragem adaptativa, CCMA, publicador e seguidor do trilho
+ftl_viz/          o comboio no RViz, ao vivo e pelo bag: rota ideal, trajetória recebida e real
 ```
 
 ## Pacotes novos
@@ -635,3 +636,42 @@ mostra o trecho pedido (por exemplo, `curve_0`) com uma folga de 5 m. A rota e o
 - **Comparação com a B0**: as soluções seguintes rodam com os mesmos cenários e as mesmas sementes
   da B0, e a comparação é pareada pela semente, trecho a trecho e trator a trator (seção 8.4 do
   plano).
+
+## ftl_viz: o comboio no RViz
+
+O `convoy_viz` desenha, no RViz, o que cada trator **recebe** para seguir ao lado do que ele
+**fez**, e a rota ideal por baixo. Funciona ao vivo e a partir do bag de qualquer execução
+(`experiments/v<n>/<rótulo>/<semente>`).
+
+```bash
+# pelo bag, no contêiner com tela
+ros2 launch ftl_viz viz.launch.py run:=experiments/v3/e1_p90_c0/1 [rate:=1.0] [start:=0]
+# ao vivo, ligado a uma simulação que já está rodando (mesmo ROS_DOMAIN_ID)
+ros2 launch ftl_viz viz.launch.py live:=true follower:=trail world:=citrus_farm_90
+# ou o caso da comparativa já com o RViz (VIEW=rviz) ou com o RViz e o Gazebo (VIEW=ambos)
+docker/run.sh --name sim-gui bash -lc \
+  "VIEW=ambos /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 c0"
+```
+
+- **Camadas** (`/ftl_viz/markers`, uma por `ns`, que o painel *Displays* do RViz liga e desliga):
+  - `route`: a rota ideal, em cinza claro;
+  - `real/<veículo>`: a trajetória real (`/ground_truth/<v>/pose`), o líder em cinza escuro e os
+    tratores na rampa de azuis das figuras, do T1 (claro) ao T4 (escuro);
+  - `received/trail` (E1): o trilho único que o `trail_publisher` do T1 publica e todos seguem,
+    tracejado em laranja; `received/<trator>` (B0): a estimativa do veículo da frente, que é a
+    entrada do `follower` daquele trator, tracejada na cor dele;
+  - `estimate/<veículo>`: a trajetória estimada (`ftl/state`), fina, com `estimate:=true`;
+  - `vehicles`: um bloco do tamanho de cada veículo, com o nome;
+  - `distance`: ao lado do `target` (padrão `tractor_3`), a distância **real × recebida** (o erro
+    do seguidor: controle e localização do trator) e a **recebida × ideal** (o erro do que chega
+    a ele: o líder dirigindo e a construção do trilho ou, na B0, a cadeia de estimativas).
+- **Ponto**: todas as linhas são da base do veículo, o ponto do `ftl/state` e do trilho; as
+  métricas e as figuras usam a antena projetada no chão, então os números diferem um pouco.
+- **Pelo bag**: o `ftl/trail` não é gravado; no E1 o launch sobe o mesmo `trail_publisher`, com os
+  parâmetros da execução, que o refaz a partir do `ftl/state` gravado do líder. Com `start` maior
+  que 0, o trilho refeito começa ali. A pausa é pelo serviço do player:
+  `ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused`.
+- **Câmera**: o `convoy_viz` publica no `/tf` a pose real de cada veículo; a `convoy.rviz` abre
+  de cima seguindo o `target`.
+- **Campanha**: o RViz pesa no RTF; nunca abra durante uma campanha. O executor e os tópicos
+  gravados não mudam por causa do `ftl_viz`.

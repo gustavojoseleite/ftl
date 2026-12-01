@@ -103,8 +103,9 @@ campanha final (a B0 não mudou):
 - `cmp_error.pdf`: o erro nas retas e o corte nas curvas por posição na fila, B0 e E1, com o
   intervalo de confiança de 95%.
 - `cmp_corner_cut.tex` e `cmp_summary.tex`: as tabelas acima.
-- Vídeos do Gazebo com os rastros dos tratores no chão, B0 e E1 na mesma volta (90°, c0,
-  semente 1), e os vídeos por reprodução da v3 (abaixo).
+- Vídeos do Gazebo, B0 e E1 na mesma volta (90°, c0, semente 1), e os vídeos por reprodução da
+  v3 (abaixo). Os da v3 ainda têm as faixas no chão; desde o `ftl_viz` o Gazebo não as desenha,
+  e a rota ideal e as trajetórias ficam no RViz.
 
 ## Como rodar
 Na raiz do workspace (`~/dev/ros2`), com nada mais rodando na máquina (uma volta já ocupa os
@@ -114,6 +115,9 @@ Na raiz do workspace (`~/dev/ros2`), com nada mais rodando na máquina (uma volt
 docker/run.sh --no-gui --name comparativa bash -lc \
   "CAMPAIGN=v4 /workspace/src/ftl/docs/experimentos/comparativa.sh"
 ```
+
+Para ver uma execução no RViz (rota ideal, trajetória recebida e real de cada trator), ao vivo
+ou pelo bag, use o `ftl_viz` (seção do `README.md`).
 
 Cada campanha é uma versão em `experiments/v<n>/`: `CAMPAIGN` é obrigatório e dá a pasta. O
 resultado do artigo está em `experiments/v2`, e a mesma campanha, refeita após as melhorias de
@@ -132,10 +136,10 @@ cd /workspace/experiments && python3 /workspace/src/ftl/docs/experimentos/compar
 As figuras da volta inteira leem os bags de 12 voltas e levam uns 15 minutos; `--seed` escolhe
 a semente delas.
 
-O vídeo do E1 com rastros sai do mesmo script da B0:
+O vídeo do E1 sai do mesmo script da B0:
 
 ```bash
-NAME=e1_video EXTRA='ftl.localization=ukf ftl.follower=trail' docker/run.sh --name e1-video \
+NAME=tmp/e1_video EXTRA='ftl.localization=ukf ftl.follower=trail' docker/run.sh --name e1-video \
   bash -lc /workspace/src/ftl/docs/experimentos/b0-gazebo-video.sh
 ```
 
@@ -150,8 +154,9 @@ medida.
   pose real gravada no bag (`/ground_truth/<veículo>/pose`), pelo serviço `set_pose_vector`.
 - **O que isso garante:** o vídeo mostra exatamente a execução que as métricas medem e anda no
   tempo real da simulação, seja qual for o RTF com que ela rodou.
-- **Faixas e câmera:** as faixas no chão são as mesmas: a rota ideal em branco e o rastro de
-  cada trator em azul. A câmera segue o `tractor_3` de cima, a 26 m (`--target` e `--height`).
+- **Câmera, sem faixas:** a câmera segue o `tractor_3` de cima, a 26 m (`--target` e
+  `--height`). O Gazebo não desenha faixas no chão: criar os modelos delas a cada segundo
+  congelava o vídeo. A rota ideal e as trajetórias ficam no RViz (`ftl_viz`), que lê o mesmo bag.
 - **Limitação:** as rodas não giram nem esterçam, porque só a pose do chassi é reproduzida.
 
 ```bash
