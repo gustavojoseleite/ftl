@@ -8,28 +8,41 @@
 #     <caso> <mundo> <condição> [semente] [alvo]"
 # por exemplo `gazebo-gui.sh e1 90 c0`: caso b0 ou e1, mundo 90, 60 ou 30, condição c0 ou field,
 # semente 1 (padrão), alvo da câmera tractor_3 (padrão; `none` deixa a câmera livre).
+# VIEW escolhe as janelas: gazebo (padrão), rviz (o Gazebo sem janela e o RViz do ftl_viz, com a
+# rota ideal, a trajetória recebida e a real de cada veículo) ou ambos; por exemplo
+#   docker/run.sh --name sim-gui bash -lc "VIEW=ambos /workspace/src/ftl/docs/experimentos/\
+#     gazebo-gui.sh e1 90 c0"
 # Para fechar: docker stop sim-gui (fechar só a janela não para a simulação).
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail
 case=${1:?caso: b0 ou e1}; world=${2:?mundo: 90, 60 ou 30}; cond=${3:?condição: c0 ou field}
 seed=${4:-1}; target=${5:-tractor_3}
+view=${VIEW:-gazebo}
+case $view in gazebo|ambos) gui=true ;; rviz) gui=false ;;
+  *) echo "VIEW desconhecida: $view (gazebo, rviz ou ambos)" >&2; exit 2 ;; esac
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77} GZ_PARTITION=gui_$RANDOM
 # Os mesmos parâmetros do comparativa.sh.
 set="world=citrus_farm_${world}.sdf convoy.followers=4 route.enabled=true route.cruise_kmh=10.8"
-set+=" sensors.camera_mount=single sensors.profile=nominal degradation.seed=${seed} gui=true"
+set+=" sensors.camera_mount=single sensors.profile=nominal degradation.seed=${seed} gui=${gui}"
 [[ $cond == field ]] && set+=' degradation.imu=mems degradation.odometry=field'
 case $case in
-  b0) set+=' ftl.localization=pose_estimator ftl.follower=pure_pursuit' ;;
-  e1) set+=' ftl.localization=ukf ftl.follower=trail' ;;
+  b0) set+=' ftl.localization=pose_estimator ftl.follower=pure_pursuit'; follower=pure_pursuit ;;
+  e1) set+=' ftl.localization=ukf ftl.follower=trail'; follower=trail ;;
   *) echo "caso desconhecido: $case" >&2; exit 2 ;;
 esac
 out=/workspace/experiments/tmp/gui_${case}_p${world}_${cond}
 mkdir -p "$out"
 ros2 launch ftl_bringup experiment.launch.py scenario:=single_120 output:="$out" set:="$set" &
 launch=$!
-if [[ $target != none ]]; then
-  until gz model --list 2>/dev/null | grep -q tractor_4; do sleep 2; done
-  sleep 5
+until gz model --list 2>/dev/null | grep -q tractor_4; do sleep 2; done
+sleep 5
+if [[ $view != gazebo ]]; then
+  # O RViz do ftl_viz, ligado a esta simulação (live:=true); a câmera dele segue o alvo.
+  viz_target=$target; [[ $viz_target == none ]] && viz_target=tractor_3
+  ros2 launch ftl_viz viz.launch.py live:=true follower:=$follower \
+    world:=citrus_farm_${world} target:=$viz_target > "$out/viz.log" 2>&1 &
+fi
+if [[ $target != none && $gui == true ]]; then
   # A câmera segue o alvo de cima, a 26 m, como nos vídeos por reprodução.
   gz service -s /gui/follow --reqtype gz.msgs.StringMsg --reptype gz.msgs.Boolean \
     --timeout 5000 --req "data: \"$target\"" > /dev/null
