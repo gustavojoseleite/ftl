@@ -117,7 +117,9 @@ docker/run.sh --no-gui --name comparativa bash -lc \
 ```
 
 Para ver uma execução no RViz (rota ideal, trajetória recebida e real de cada trator), ao vivo
-ou pelo bag, use o `ftl_viz` (seção do `README.md`).
+ou pelo bag, use o `ftl_viz` (seção do `README.md`). Os erros do E1 com sensores nominais são de
+centímetros e somem na escala da tela; a camada `offset` do `ftl_viz` os amplia (`gain`, padrão
+20×) e o painel mostra os números de cada trator.
 
 Cada campanha é uma versão em `experiments/v<n>/`: `CAMPAIGN` é obrigatório e dá a pasta. O
 resultado do artigo está em `experiments/v2`, e a mesma campanha, refeita após as melhorias de

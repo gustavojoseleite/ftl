@@ -1,6 +1,4 @@
-"""
-O Gazebo não desenha mais faixas no chão; elas ficam só no RViz (ftl-viz, R10).
-"""
+"""O Gazebo não desenha mais faixas no chão; elas ficam só no RViz (ftl-viz, R10)."""
 
 from pathlib import Path
 import py_compile

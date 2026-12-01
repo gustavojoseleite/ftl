@@ -662,9 +662,19 @@ docker/run.sh --name sim-gui bash -lc \
     entrada do `follower` daquele trator, tracejada na cor dele;
   - `estimate/<veículo>`: a trajetória estimada (`ftl/state`), fina, com `estimate:=true`;
   - `vehicles`: um bloco do tamanho de cada veículo, com o nome;
-  - `distance`: ao lado do `target` (padrão `tractor_3`), a distância **real × recebida** (o erro
-    do seguidor: controle e localização do trator) e a **recebida × ideal** (o erro do que chega
-    a ele: o líder dirigindo e a construção do trilho ou, na B0, a cadeia de estimativas).
+  - `offset/<trator>`: a trajetória real com o afastamento da recebida multiplicado por `gain`
+    (padrão 20), na cor do trator; assim um erro de 5 cm aparece como 1 m. Cada ponto é
+    calculado quando o trator passa, contra a recebida daquele instante, buscando o mais próximo
+    só nos últimos `window` pontos dela (padrão 400). `gain:=1` mostra o erro em escala real e
+    `offset:=false` esconde a camada;
+  - `distance`: um painel de texto ao lado do `target` (padrão `tractor_3`), deslocado de
+    `panel_x`, `panel_y` m, com uma linha por trator: a distância **real-receb** (o erro do
+    seguidor: controle e localização do trator) e a **receb-ideal** (o erro do que chega a ele:
+    o líder dirigindo e a construção do trilho ou, na B0, a cadeia de estimativas). A primeira
+    linha diz o ganho (`offset x20`). O texto é só ASCII, porque a fonte do RViz não tem `×`.
+    Escolha o ganho pelo tamanho do erro: 20 para centímetros (E1 com sensores nominais), 2 a 3
+    para os ~1 m da B0 com sensores de campo, que já se veem sem ampliar. No `gazebo-gui.sh`,
+    `VIZ_ARGS="gain:=3"` repassa o argumento.
 - **Ponto**: todas as linhas são da base do veículo, o ponto do `ftl/state` e do trilho; as
   métricas e as figuras usam a antena projetada no chão, então os números diferem um pouco.
 - **Pelo bag**: o `ftl/trail` não é gravado; no E1 o launch sobe o mesmo `trail_publisher`, com os
@@ -672,6 +682,7 @@ docker/run.sh --name sim-gui bash -lc \
   que 0, o trilho refeito começa ali. A pausa é pelo serviço do player:
   `ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused`.
 - **Câmera**: o `convoy_viz` publica no `/tf` a pose real de cada veículo; a `convoy.rviz` abre
-  de cima seguindo o `target`.
+  de cima seguindo o `target`, a 25 px/m (1 px ≈ 4 cm). Abaixo disso o erro real só se vê na
+  camada `offset`.
 - **Campanha**: o RViz pesa no RTF; nunca abra durante uma campanha. O executor e os tópicos
   gravados não mudam por causa do `ftl_viz`.
