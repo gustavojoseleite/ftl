@@ -11,9 +11,12 @@ Assina, de cada veículo, a pose real (``/ground_truth/<v>/pose``) e a estimada
 - ``real/<v>``: a trajetória real de cada veículo;
 - ``received/trail`` (E1) ou ``received/<trator>`` (B0): a trajetória recebida, tracejada. No E1 é
   o trilho único; na B0, a estimativa do veículo da frente, que é a entrada do ``follower``;
+- ``offset/<trator>``: a trajetória real com o afastamento da recebida multiplicado por ``gain``,
+  para ver erros de centímetros; ``offset:=false`` a esconde;
 - ``estimate/<v>``: a trajetória estimada, com ``estimate:=true``;
 - ``vehicles``: um bloco e o nome de cada veículo na pose real;
-- ``distance``: para o ``target``, a distância real × recebida e a recebida × ideal.
+- ``distance``: um painel ao lado do ``target`` (``panel_x``, ``panel_y``), com a distância real ×
+  recebida e a recebida × ideal de cada trator.
 
 Publica também no ``/tf`` a pose real de cada veículo (``frame`` → ``<v>``), para a câmera do RViz
 seguir um deles. Todas as poses (real e estimada) estão nas mesmas coordenadas do mundo, então são
@@ -25,7 +28,8 @@ cada ``refresh`` s tudo é publicado de novo, para um RViz aberto depois ver o q
 Parâmetros: ``leader`` (``pickup``), ``followers`` (4), ``follower`` (``trail`` ou
 ``pure_pursuit``), ``world`` (``citrus_farm_90``), ``route`` (true), ``frame`` (``world``),
 ``step`` (0,15 m), ``rate`` (10 Hz), ``refresh`` (5 s), ``estimate`` (false), ``target``
-(``tractor_3``).
+(``tractor_3``), ``offset`` (true), ``gain`` (20), ``window`` (400 pontos da recebida na busca do
+mais próximo), ``panel_x`` e ``panel_y`` (posição do painel em relação ao ``target``, em m).
 """
 
 from ftl_viz import layers
@@ -41,7 +45,9 @@ from visualization_msgs.msg import MarkerArray
 TRAIL = '#e8743b'  # o trilho único do E1, que é de todos os tratores
 DASH = 0.5  # traço e vão da trajetória recebida, em m
 # Altura de cada camada, em m, para as de cima não sumirem sob as de baixo.
-Z = {'route': 0.02, 'real': 0.10, 'estimate': 0.14, 'received': 0.20}
+Z = {'route': 0.02, 'real': 0.10, 'offset': 0.12, 'estimate': 0.14, 'received': 0.20}
+# Largura de cada linha, em m.
+WIDTH = {'route': 0.4, 'real': 0.08, 'offset': 0.12, 'estimate': 0.05, 'received': 0.15}
 
 
 class ConvoyViz(Node):
@@ -64,11 +70,17 @@ class ConvoyViz(Node):
         self.refresh = param('refresh', 5.0)
         self.estimate = param('estimate', False)
         self.target = param('target', 'tractor_3')
+        self.offset = param('offset', True)
+        self.gain = float(param('gain', 20.0))
+        self.window = int(param('window', 400))
+        self.panel = (float(param('panel_x', 0.0)), float(param('panel_y', 15.0)))
 
         self.names = layers.vehicles(leader, followers)
         self.sources = layers.received_sources(leader, followers, self.follower)
         self.real = {v: layers.Polyline(step) for v in self.names}
         self.est = {v: layers.Polyline(step) for v in self.names}
+        # Os pontos ampliados de cada trator, um por ponto da linha real (ver ``_on_truth``).
+        self.amp = {v: layers.Polyline(0.0) for v in self.names[1:]}
         self.pose = {}
         self.trail, self.trail_new = [], False
         self.sent = {}  # (ns) -> número de pontos já publicados
@@ -91,7 +103,11 @@ class ConvoyViz(Node):
     def _on_truth(self, vehicle, msg):
         p, q = msg.pose.position, msg.pose.orientation
         self.pose[vehicle] = (p.x, p.y, layers.yaw(q.x, q.y, q.z, q.w), msg.header.stamp)
-        self.real[vehicle].add(p.x, p.y)
+        if self.real[vehicle].add(p.x, p.y) and self.offset and vehicle in self.amp:
+            point = layers.amplify(self._received_line(vehicle), p.x, p.y, self.gain,
+                                   self.window)
+            if point is not None:
+                self.amp[vehicle].add(*point)
 
     def _on_state(self, vehicle, msg):
         p = msg.pose.pose.position
@@ -111,13 +127,16 @@ class ConvoyViz(Node):
 
     def _lines(self, out, full):
         """As linhas que cresceram (ou todas, com ``full``)."""
-        groups = [(f'real/{v}', self.real[v], layers.color_of(v), 0.25, Z['real'], 1.0, False)
-                  for v in self.names]
+        groups = [(f'real/{v}', self.real[v], layers.color_of(v), WIDTH['real'], Z['real'], 1.0,
+                   False) for v in self.names]
+        if self.offset:
+            groups += [(f'offset/{v}', self.amp[v], layers.color_of(v), WIDTH['offset'],
+                        Z['offset'], 0.9, False) for v in self.amp]
         if self.estimate:
-            groups += [(f'estimate/{v}', self.est[v], layers.color_of(v), 0.10, Z['estimate'],
-                        0.5, False) for v in self.names]
+            groups += [(f'estimate/{v}', self.est[v], layers.color_of(v), WIDTH['estimate'],
+                        Z['estimate'], 0.5, False) for v in self.names]
         if self.follower == 'pure_pursuit':
-            groups += [(f'received/{t}', self.est[ahead], layers.color_of(t), 0.35,
+            groups += [(f'received/{t}', self.est[ahead], layers.color_of(t), WIDTH['received'],
                         Z['received'], 0.9, True)
                        for ahead, t in zip(self.names, self.names[1:])]
         for ns, line, color, width, z, alpha, dashed in groups:
@@ -144,19 +163,25 @@ class ConvoyViz(Node):
         return self.est[self.sources[tractor][1].split('/')[1]].points
 
     def _distance(self, out):
+        """O painel com as distâncias de cada trator, preso ao ``target``."""
         pose = self.pose.get(self.target)
         if pose is None:
             return
+        rows = []
+        for tractor in self.names[1:]:
+            real_received = received_ideal = None
+            here = self.pose.get(tractor)
+            found = None if here is None else layers.nearest(
+                self._received_line(tractor)[-self.window:], *here[:2])
+            if found is not None:
+                real_received = found[0]
+                if self.route is not None:
+                    received_ideal = abs(self.route.project(*found[1])[1])
+            rows.append((tractor, real_received, received_ideal))
+        text = layers.panel_text(rows, self.gain if self.offset else 1.0)
         x, y = pose[:2]
-        found = layers.nearest(self._received_line(self.target), x, y)
-        real_received = received_ideal = None
-        if found is not None:
-            real_received = found[0]
-            if self.route is not None:
-                received_ideal = abs(self.route.project(*found[1])[1])
-        text = layers.distance_text(self.target, real_received, received_ideal)
-        out.markers.append(layers.text_marker('distance', 0, text, x + 4.0, y, self.frame,
-                                              z=7.0, size=1.4))
+        out.markers.append(layers.text_marker('distance', 0, text, x + self.panel[0],
+                                              y + self.panel[1], self.frame, z=7.0, size=0.8))
 
     def _vehicles(self, out):
         transforms = []
@@ -188,12 +213,13 @@ class ConvoyViz(Node):
             self.last_full = now
             if self.route_points:
                 out.markers.append(layers.line_marker('route', 0, self.route_points,
-                                                      layers.ROUTE, 0.6, self.frame,
+                                                      layers.ROUTE, WIDTH['route'], self.frame,
                                                       Z['route']))
         self._lines(out, full)
         if self.follower == 'trail' and len(self.trail) > 1 and (self.trail_new or full):
             out.markers.append(layers.dash_marker('received/trail', 0,
-                                                  layers.dashes(self.trail, DASH), TRAIL, 0.35,
+                                                  layers.dashes(self.trail, DASH), TRAIL,
+                                                  WIDTH['received'],
                                                   self.frame, Z['received'], 0.9))
             self.trail_new = False
         self._vehicles(out)

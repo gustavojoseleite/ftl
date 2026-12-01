@@ -155,12 +155,47 @@ def yaw(x, y, z, w):
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
 
 
-def distance_text(target, real_received, received_ideal):
-    """O texto da camada ``distance`` do trator ``target``; ``None`` é sem dados."""
-    if real_received is None or received_ideal is None:
-        return f'{target}: sem dados'
-    return (f'{target}\nreal × recebida: {real_received:.2f} m\n'
-            f'recebida × ideal: {received_ideal:.2f} m')
+def amplify(received, x, y, gain, window=400):
+    """
+    O ponto real ``(x, y)`` com o afastamento da recebida multiplicado por ``gain``.
+
+    Args:
+        received: A trajetória recebida, ``[(x, y)]``.
+        x: Posição real em X, em m.
+        y: Posição real em Y, em m.
+        gain: O ganho do afastamento; 1 devolve o próprio ponto.
+        window: Quantos dos últimos pontos da recebida entram na busca do mais próximo.
+
+    Returns:
+        ``q + gain·(p − q)``, com ``q`` o ponto mais próximo da recebida, ou ``None`` sem ela.
+    """
+    found = nearest(received[-window:], x, y)
+    if found is None:
+        return None
+    qx, qy = found[1]
+    return qx + gain * (x - qx), qy + gain * (y - qy)
+
+
+def panel_text(rows, gain):
+    """
+    O texto do painel das distâncias, só com ASCII (a fonte do RViz não tem o resto).
+
+    Args:
+        rows: ``[(trator, real_recebida, recebida_ideal)]``, em m; ``None`` é sem dados.
+        gain: O ganho da camada ``offset``, que vai na primeira linha.
+
+    Returns:
+        Uma linha de título e uma por trator, ``T<n>  real-receb 0.07 m  receb-ideal 0.05 m``.
+    """
+    lines = [f'offset x{gain:g}']
+    for tractor, real_received, received_ideal in rows:
+        name = 'T' + tractor.split('_')[-1] if tractor.startswith('tractor_') else tractor
+        if real_received is None or received_ideal is None:
+            lines.append(f'{name}  sem dados')
+        else:
+            lines.append(f'{name}  real-receb {real_received:.2f} m  '
+                         f'receb-ideal {received_ideal:.2f} m')
+    return '\n'.join(lines)
 
 
 def _marker(ns, ident, kind, color, frame, alpha=1.0):

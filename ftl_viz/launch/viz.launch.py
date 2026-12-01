@@ -10,8 +10,10 @@ Ao vivo, no mesmo ``ROS_DOMAIN_ID`` da simulação::
     ros2 launch ftl_viz viz.launch.py live:=true follower:=trail world:=citrus_farm_90
 
 Outros argumentos: ``estimate`` (false), ``target`` (``tractor_3``), ``rviz`` (true),
-``leader`` (``pickup``) e ``followers`` (4), estes dois só ao vivo. Um ``run`` relativo é
-procurado a partir de ``/workspace``. A pausa é pelo serviço do player:
+``leader`` (``pickup``) e ``followers`` (4), estes dois só ao vivo, ``offset`` (true),
+``gain`` (20), ``panel_x`` (0) e ``panel_y`` (15), a posição do painel em relação ao
+``target``. Um ``run`` relativo é procurado a partir de ``/workspace``. A pausa é pelo
+serviço do player:
 ``ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused``.
 """
 
@@ -41,8 +43,10 @@ def _setup(context):
             run = Path('/workspace') / run
         default = str(Path(get_package_share_directory('ftl_bringup')) / 'config' / 'ftl.yaml')
         plan = bag_plan(run, float(arg('rate')), float(arg('start')), estimate, target, default)
+    extra = {'offset': arg('offset').lower() == 'true', 'gain': float(arg('gain')),
+             'panel_x': float(arg('panel_x')), 'panel_y': float(arg('panel_y'))}
     actions = [Node(package='ftl_viz', executable='convoy_viz', name='convoy_viz',
-                    parameters=[plan['params']], output='screen')]
+                    parameters=[plan['params'], extra], output='screen')]
     if plan['bag']:
         actions.append(ExecuteProcess(cmd=plan['bag'], output='screen'))
     trail = plan['trail_publisher']
@@ -64,7 +68,8 @@ def generate_launch_description():
     """Declara os argumentos; o resto depende deles e sai do ``launch_plan``."""
     defaults = {'run': '', 'live': 'false', 'rate': '1.0', 'start': '0.0', 'estimate': 'false',
                 'target': 'tractor_3', 'rviz': 'true', 'leader': 'pickup', 'followers': '4',
-                'world': 'citrus_farm_90', 'follower': 'trail'}
+                'world': 'citrus_farm_90', 'follower': 'trail', 'offset': 'true', 'gain': '20.0',
+                'panel_x': '0.0', 'panel_y': '15.0'}
     return LaunchDescription(
         [DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
         + [OpaqueFunction(function=_setup)])

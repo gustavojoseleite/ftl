@@ -78,12 +78,33 @@ def test_vehicles_and_yaw():
     assert layers.yaw(0.0, 0.0, half, half) == pytest.approx(math.pi / 2)
 
 
-def test_distance_text():
-    text = layers.distance_text('tractor_3', 0.123, 0.456)
-    assert 'tractor_3' in text
-    assert 'real × recebida: 0.12 m' in text
-    assert 'recebida × ideal: 0.46 m' in text
-    assert 'sem dados' in layers.distance_text('tractor_3', None, None)
+def test_amplify_scales_the_offset_from_the_received_line():
+    received = [(0.0, 0.0), (10.0, 0.0)]
+    assert layers.amplify(received, 5.0, 0.1, 1.0) == pytest.approx((5.0, 0.1))
+    assert layers.amplify(received, 5.0, 0.1, 20.0) == pytest.approx((5.0, 2.0))
+    assert layers.amplify(received, 5.0, -0.05, 20.0) == pytest.approx((5.0, -1.0))
+    assert layers.amplify([], 5.0, 0.1, 20.0) is None
+
+
+def test_amplify_searches_only_the_last_window_points():
+    # O ponto (1, 0.1) está perto do começo da linha, mas a janela só tem o fim dela.
+    received = [(float(k), 0.0) for k in range(11)] + [(10.0, float(k)) for k in range(1, 11)]
+    x, y = layers.amplify(received, 1.0, 0.1, 1.0, window=5)
+    assert (x, y) == pytest.approx((1.0, 0.1))
+    q = layers.nearest(received[-5:], 1.0, 0.1)[1]
+    assert layers.amplify(received, 1.0, 0.1, 2.0, window=5) == pytest.approx(
+        (q[0] + 2.0 * (1.0 - q[0]), q[1] + 2.0 * (0.1 - q[1])))
+
+
+def test_panel_text_is_ascii_with_every_tractor():
+    text = layers.panel_text([('tractor_1', 0.071, 0.052), ('tractor_2', None, None)], 20.0)
+    assert all(ord(c) < 128 for c in text), text
+    lines = text.splitlines()
+    assert 'x20' in lines[0]
+    assert 'T1' in lines[1] and '0.07' in lines[1] and '0.05' in lines[1]
+    assert 'real-receb' in lines[1] and 'receb-ideal' in lines[1]
+    assert 'T2' in lines[2] and 'sem dados' in lines[2]
+    assert not hasattr(layers, 'distance_text')
 
 
 def test_markers():

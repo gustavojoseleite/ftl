@@ -62,7 +62,7 @@ Visualization Manager:
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.01
-      Scale: 14
+      Scale: 25
       Target Frame: tractor_3
       Value: TopDownOrtho (rviz_default_plugins)
       X: 0

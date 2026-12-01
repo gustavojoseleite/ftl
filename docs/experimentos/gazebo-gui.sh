@@ -12,6 +12,8 @@
 # rota ideal, a trajetória recebida e a real de cada veículo) ou ambos; por exemplo
 #   docker/run.sh --name sim-gui bash -lc "VIEW=ambos /workspace/src/ftl/docs/experimentos/\
 #     gazebo-gui.sh e1 90 c0"
+# VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="gain:=3" (o ganho da camada
+# offset; o padrão 20 serve para erros de centímetros, como o E1 com sensores nominais).
 # Para fechar: docker stop sim-gui (fechar só a janela não para a simulação).
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail
@@ -40,7 +42,7 @@ if [[ $view != gazebo ]]; then
   # O RViz do ftl_viz, ligado a esta simulação (live:=true); a câmera dele segue o alvo.
   viz_target=$target; [[ $viz_target == none ]] && viz_target=tractor_3
   ros2 launch ftl_viz viz.launch.py live:=true follower:=$follower \
-    world:=citrus_farm_${world} target:=$viz_target > "$out/viz.log" 2>&1 &
+    world:=citrus_farm_${world} target:=$viz_target ${VIZ_ARGS:-} > "$out/viz.log" 2>&1 &
 fi
 if [[ $target != none && $gui == true ]]; then
   # A câmera segue o alvo de cima, a 26 m, como nos vídeos por reprodução.
