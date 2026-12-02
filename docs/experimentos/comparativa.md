@@ -170,10 +170,29 @@ Os dois argumentos são a pasta da execução e a dos vídeos, relativas ao work
 vão ao `.py` (`--curves 0,1`, o padrão, `--target`, `--height`, `--speed`). Cada curva vira um
 `curve_<n>.mp4`, do líder 30 m antes da entrada até 60 m depois da saída.
 
-Os vídeos da v3 (semente 1, curvas 0 e 1, ~43 s cada) estão em
-`experiments/v3/videos/{b0,e1}_p90_{c0,field}/curve_{0,1}.mp4`.
+Os vídeos da v3 gerados assim (`experiments/v3/videos/…`) foram apagados em 02/12; o comando
+acima os refaz.
+
+### Vídeo do comboio com o erro (`layout-video.sh`)
+
+O jeito recomendado de fazer os vídeos. Também roda depois da campanha, só do bag: o replay do
+Gazebo acima à esquerda e, à direita, a vista de cima do comboio, o desvio lateral ao longo da
+rota (o que a pickup envia e o que cada trator executa, em cm) e a tabela do erro decomposto
+(README, seção `ftl_viz`).
+
+```bash
+docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos/\
+layout-video.sh experiments/v3/e1_p90_field/1 experiments/tmp/layout/e1_p90_field"
+```
+
+Opções: `--curves 0,1` e `--target tractor_3`. Saída: `gazebo/curve_<n>.{mp4,yaml}`,
+`layout_<n>.mp4` e `layout.mp4`.
 
 ### Vídeo com o OBS
+
+> **Não recomendado** (02/12/2026): gravar com o OBS custa 13–20% do RTF e a captura de janela
+> (xcomposite) sai branca no Gazebo. O que foi feito, as armadilhas e a tabela do RTF estão em
+> `obs.md`; use o `layout-video.sh`. O passo a passo abaixo fica como registro.
 
 Para um vídeo ilustrativo, mais liso que o da reprodução, grava-se a tela de uma execução à
 parte, com o cliente gráfico aberto. Ela não é nenhuma execução da campanha e não grava bag. O
