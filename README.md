@@ -639,8 +639,8 @@ mostra o trecho pedido (por exemplo, `curve_0`) com uma folga de 5 m. A rota e o
 
 ## ftl_viz: o comboio no RViz
 
-O `convoy_viz` desenha, no RViz, o que cada trator **recebe** para seguir ao lado do que ele
-**fez**, e a rota ideal por baixo. Funciona ao vivo e a partir do bag de qualquer execução
+O `convoy_viz` desenha, no RViz, a trajetória que o líder **envia** e a que cada veículo
+**executou**, com um painel do erro decomposto de cada trator. Funciona ao vivo e a partir do bag de qualquer execução
 (`experiments/v<n>/<rótulo>/<semente>`).
 
 ```bash
@@ -653,36 +653,34 @@ docker/run.sh --name sim-gui bash -lc \
   "VIEW=ambos /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 c0"
 ```
 
+- **Ponto de referência**: tudo é desenhado na antena GNSS projetada no chão, como nas métricas
+  do `ftl_analysis` (1,075 m à frente da base no trator, 1,545 m na pickup). A caixinha de cada
+  veículo fica sobre o corpo real, não centrada na base (o eixo traseiro).
 - **Camadas** (`/ftl_viz/markers`, uma por `ns`, que o painel *Displays* do RViz liga e desliga):
-  - `route`: a rota ideal, em cinza claro;
-  - `real/<veículo>`: a trajetória real (`/ground_truth/<v>/pose`), o líder em cinza escuro e os
-    tratores na rampa de azuis das figuras, do T1 (claro) ao T4 (escuro);
-  - `received/trail` (E1): o trilho único que o `trail_publisher` do T1 publica e todos seguem,
-    tracejado em laranja; `received/<trator>` (B0): a estimativa do veículo da frente, que é a
-    entrada do `follower` daquele trator, tracejada na cor dele;
-  - `estimate/<veículo>`: a trajetória estimada (`ftl/state`), fina, com `estimate:=true`;
-  - `vehicles`: um bloco do tamanho de cada veículo, com o nome;
-  - `offset/<trator>`: a trajetória real com o afastamento da recebida multiplicado por `gain`
-    (padrão 20), na cor do trator; assim um erro de 5 cm aparece como 1 m. Cada ponto é
-    calculado quando o trator passa, contra a recebida daquele instante, buscando o mais próximo
-    só nos últimos `window` pontos dela (padrão 400). `gain:=1` mostra o erro em escala real e
-    `offset:=false` esconde a camada;
-  - `distance`: um painel de texto ao lado do `target` (padrão `tractor_3`), deslocado de
-    `panel_x`, `panel_y` m, com uma linha por trator: a distância **real-receb** (o erro do
-    seguidor: controle e localização do trator) e a **receb-ideal** (o erro do que chega a ele:
-    o líder dirigindo e a construção do trilho ou, na B0, a cadeia de estimativas). A primeira
-    linha diz o ganho (`offset x20`). O texto é só ASCII, porque a fonte do RViz não tem `×`.
-    Escolha o ganho pelo tamanho do erro: 20 para centímetros (E1 com sensores nominais), 2 a 3
-    para os ~1 m da B0 com sensores de campo, que já se veem sem ampliar. No `gazebo-gui.sh`,
-    `VIZ_ARGS="gain:=3"` repassa o argumento.
-- **Ponto**: todas as linhas são da base do veículo, o ponto do `ftl/state` e do trilho; as
-  métricas e as figuras usam a antena projetada no chão, então os números diferem um pouco.
+  - `sent/pickup`: a trajetória que o líder envia (o `ftl/state` dele, na antena), preta e
+    tracejada, nos dois casos;
+  - `real/<veículo>`: a executada (`/ground_truth/<v>/pose`), contínua e na mesma cor da caixinha
+    do veículo: líder cinza, T1 laranja, T2 verde, T3 roxo, T4 azul;
+  - `vehicles`: a caixinha e o nome de cada veículo;
+  - `distance`: um painel ao lado do `target` (padrão `tractor_3`), deslocado de `panel_x`,
+    `panel_y` m, com a legenda e o erro decomposto de cada trator, no instante e em **RMS** desde
+    o início (acumulado só enquanto o trator anda):
+    - `ideal>receb`: da recebida à rota ideal, o erro do que chega ao trator (o líder dirigindo e
+      a construção do trilho ou, na B0, a cadeia de estimativas);
+    - `receb>exec`: da executada à recebida, o erro do próprio trator (controle e localização);
+    - `ideal>exec`: da executada à rota ideal, o total.
+
+    A recebida é a do próprio trator (E1: o trilho; B0: a estimada do veículo da frente), levada
+    à antena dele. O texto é só ASCII, porque a fonte do RViz não tem `×`;
+  - `route`: a rota ideal, só com `route:=true` (no `gazebo-gui.sh`, `VIZ_ARGS="route:=true"`);
+    `estimate/<veículo>`: a estimada, só com `estimate:=true`.
+  - As recebidas por trator (`received/…`) e a camada ampliada (`offset/…`) das versões
+    anteriores saíram: poluíam a vista, e o painel já dá o erro de cada uma.
 - **Pelo bag**: o `ftl/trail` não é gravado; no E1 o launch sobe o mesmo `trail_publisher`, com os
   parâmetros da execução, que o refaz a partir do `ftl/state` gravado do líder. Com `start` maior
   que 0, o trilho refeito começa ali. A pausa é pelo serviço do player:
   `ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused`.
 - **Câmera**: o `convoy_viz` publica no `/tf` a pose real de cada veículo; a `convoy.rviz` abre
-  de cima seguindo o `target`, a 25 px/m (1 px ≈ 4 cm). Abaixo disso o erro real só se vê na
-  camada `offset`.
+  de cima seguindo o `target`, a 25 px/m (1 px ≈ 4 cm); erros menores só aparecem no painel.
 - **Campanha**: o RViz pesa no RTF; nunca abra durante uma campanha. O executor e os tópicos
   gravados não mudam por causa do `ftl_viz`.

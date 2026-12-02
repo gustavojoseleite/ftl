@@ -12,8 +12,8 @@
 # rota ideal, a trajetória recebida e a real de cada veículo) ou ambos; por exemplo
 #   docker/run.sh --name sim-gui bash -lc "VIEW=ambos /workspace/src/ftl/docs/experimentos/\
 #     gazebo-gui.sh e1 90 c0"
-# VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="gain:=3" (o ganho da camada
-# offset; o padrão 20 serve para erros de centímetros, como o E1 com sensores nominais).
+# VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="route:=true" (desenha também a
+# rota ideal).
 # Para fechar: docker stop sim-gui (fechar só a janela não para a simulação).
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail

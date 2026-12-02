@@ -1,8 +1,8 @@
 """
-Funções puras das camadas do ``convoy_viz`` (ftl-viz, R2, R3).
+Funções puras das camadas do ``convoy_viz`` (ftl-viz, R2, R3; viz-referencia, R1, R3, R5).
 
 Amostragem por distância, divisão em pedaços, tracejado, ponto mais próximo, cores, escolha da
-trajetória recebida pela configuração (B0 × E1) e o texto das distâncias.
+trajetória recebida pela configuração (B0 × E1), a antena, o RMS e o texto do painel.
 """
 
 import math
@@ -47,13 +47,39 @@ def test_nearest_projects_on_the_segments():
     assert layers.nearest([], 0.0, 0.0) is None
 
 
-def test_colors_follow_the_figures():
-    assert layers.TRACTORS == ['#6da7ec', '#3987e5', '#1c5cab', '#0d366b']
+def test_colors_are_distinct_per_vehicle():
+    colors = [layers.color_of(v) for v in ('pickup', 'tractor_1', 'tractor_2', 'tractor_3',
+                                           'tractor_4')]
+    assert len(set(colors)) == 5
+    assert layers.SENT not in colors
+    assert layers.color_of('pickup') == layers.LEADER
+    assert layers.color_of('tractor_5') == layers.color_of('tractor_1')
     assert layers.rgba('#ff8000') == pytest.approx((1.0, 128 / 255, 0.0, 1.0))
     assert layers.rgba('#ff8000', 0.5)[3] == 0.5
-    assert layers.color_of('tractor_1') == layers.TRACTORS[0]
-    assert layers.color_of('tractor_6') == layers.TRACTORS[1]
-    assert layers.color_of('pickup') == layers.LEADER
+
+
+def test_antenna_matches_the_analysis():
+    from ftl_analysis.geometry import ANTENNA
+    assert layers.ANTENNA['tractor'] == ANTENNA['autonomous_tractor']
+    assert layers.ANTENNA['leader'] == ANTENNA['pickup']
+    assert layers.antenna('tractor_2', 1.0, 2.0, 0.0) == pytest.approx((2.075, 2.0))
+    assert layers.antenna('pickup', 0.0, 0.0, math.pi / 2) == pytest.approx((0.0, 1.545))
+
+
+def test_shift_forward_moves_along_the_line():
+    shifted = layers.shift_forward([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], 0.5)
+    assert shifted == pytest.approx([(0.5, 0.0), (1.0, 0.5), (1.0, 1.5)])
+    assert layers.shift_forward([(3.0, 4.0)], 1.0) == [(3.0, 4.0)]
+    assert layers.shift_forward([], 1.0) == []
+
+
+def test_rms_accumulates():
+    rms = layers.Rms()
+    assert rms.value() is None
+    rms.add(3.0)
+    rms.add(4.0)
+    rms.add(None)
+    assert rms.value() == pytest.approx(math.sqrt((9.0 + 16.0) / 2))
 
 
 def test_received_sources_e1_share_the_trail():
@@ -78,33 +104,16 @@ def test_vehicles_and_yaw():
     assert layers.yaw(0.0, 0.0, half, half) == pytest.approx(math.pi / 2)
 
 
-def test_amplify_scales_the_offset_from_the_received_line():
-    received = [(0.0, 0.0), (10.0, 0.0)]
-    assert layers.amplify(received, 5.0, 0.1, 1.0) == pytest.approx((5.0, 0.1))
-    assert layers.amplify(received, 5.0, 0.1, 20.0) == pytest.approx((5.0, 2.0))
-    assert layers.amplify(received, 5.0, -0.05, 20.0) == pytest.approx((5.0, -1.0))
-    assert layers.amplify([], 5.0, 0.1, 20.0) is None
-
-
-def test_amplify_searches_only_the_last_window_points():
-    # O ponto (1, 0.1) está perto do começo da linha, mas a janela só tem o fim dela.
-    received = [(float(k), 0.0) for k in range(11)] + [(10.0, float(k)) for k in range(1, 11)]
-    x, y = layers.amplify(received, 1.0, 0.1, 1.0, window=5)
-    assert (x, y) == pytest.approx((1.0, 0.1))
-    q = layers.nearest(received[-5:], 1.0, 0.1)[1]
-    assert layers.amplify(received, 1.0, 0.1, 2.0, window=5) == pytest.approx(
-        (q[0] + 2.0 * (1.0 - q[0]), q[1] + 2.0 * (0.1 - q[1])))
-
-
-def test_panel_text_is_ascii_with_every_tractor():
-    text = layers.panel_text([('tractor_1', 0.071, 0.052), ('tractor_2', None, None)], 20.0)
+def test_panel_text_is_ascii_with_the_three_errors():
+    rows = [('tractor_1', (0.861, 1.024, 1.412), (0.5, 0.6, 0.7)),
+            ('tractor_2', (None, None, None), (None, None, None))]
+    text = layers.panel_text(rows)
     assert all(ord(c) < 128 for c in text), text
-    lines = text.splitlines()
-    assert 'x20' in lines[0]
-    assert 'T1' in lines[1] and '0.07' in lines[1] and '0.05' in lines[1]
-    assert 'real-receb' in lines[1] and 'receb-ideal' in lines[1]
-    assert 'T2' in lines[2] and 'sem dados' in lines[2]
-    assert not hasattr(layers, 'distance_text')
+    for k in ('ideal>receb', 'receb>exec', 'ideal>exec', 'RMS', 'T1', 'T2', '0.86', '1.02',
+              '1.41', '0.70', 'pickup'):
+        assert k in text, k
+    assert 'sem dados' in text
+    assert not hasattr(layers, 'amplify')
 
 
 def test_markers():
@@ -118,7 +127,12 @@ def test_markers():
                               'world', 0.2)
     assert dash.type == dash.LINE_LIST and len(dash.points) == 2
     box = layers.box_marker('vehicles', 1, 'tractor_1', 1.0, 2.0, 0.0, 'world')
-    assert box.type == box.CUBE and box.pose.position.x == 1.0
-    assert box.scale.x > box.scale.y > 0.0
+    assert box.type == box.CUBE
+    # O corpo do trator tem 3,60 m e o centro 0,95 m à frente da base (eixo traseiro).
+    assert (box.pose.position.x, box.pose.position.y) == pytest.approx((1.95, 2.0))
+    assert box.scale.x == pytest.approx(3.60)
+    pickup = layers.box_marker('vehicles', 0, 'pickup', 0.0, 0.0, math.pi / 2, 'world')
+    assert (pickup.pose.position.x, pickup.pose.position.y) == pytest.approx((0.0, 1.545))
+    assert pickup.scale.x == pytest.approx(5.33)
     text = layers.text_marker('distance', 0, 'abc', 1.0, 2.0, 'world')
     assert text.type == text.TEXT_VIEW_FACING and text.text == 'abc'

@@ -1,10 +1,4 @@
-Panels:
-  - Class: rviz_common/Displays
-    Name: Displays
-    Property Tree Widget:
-      Expanded: ~
-      Splitter Ratio: 0.5
-    Tree Height: 600
+Panels: []
 Visualization Manager:
   Class: ""
   Displays:
