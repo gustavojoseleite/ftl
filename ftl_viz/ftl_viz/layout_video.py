@@ -5,6 +5,7 @@ Monta o vídeo do comboio de uma execução já terminada, só a partir do bag.
         [--curves 0,1] [--target tractor_3]
 
 Para cada curva, junta o quadro do Gazebo (``curve_<n>.mp4`` do ``gazebo-replay-video.py``,
+recortado numa faixa central de ``GAZEBO_ASPECT`` de largura por altura,
 com o instante simulado do começo e do fim no ``curve_<n>.yaml``) e o desenho do ``layout``
 (vista de cima, erro lateral ao longo da rota e tabela) do mesmo instante, e grava
 ``layout_<n>.mp4``; no fim, ``layout.mp4`` com as curvas em sequência. Sem ``--gazebo``, o vídeo
@@ -54,10 +55,15 @@ def load_scene(run, target, step=0.2):
     return scene, route, real[names[0]]
 
 
+GAZEBO_ASPECT = 0.8  # largura ÷ altura da faixa central do Gazebo que entra no quadro
+
+
 def _frames(path, height):
-    """Os quadros do vídeo do Gazebo, já na altura pedida, em RGB ``uint8``."""
+    """Os quadros do Gazebo na altura pedida, recortados no centro (``GAZEBO_ASPECT``)."""
     import numpy as np
-    reader = _ffmpeg().read_frames(str(path), output_params=['-vf', f'scale=-2:{height}'])
+    width = 2 * round(height * GAZEBO_ASPECT / 2)
+    reader = _ffmpeg().read_frames(
+        str(path), output_params=['-vf', f'scale=-2:{height},crop={width}:{height}'])
     meta = next(reader)
     width, rows = meta['size'][0], meta['size'][1]
     for data in reader:
