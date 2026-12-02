@@ -3,7 +3,7 @@
 <package format="3">
   <name>ftl_viz</name>
   <version>0.1.0</version>
-  <description>Visualização do comboio no RViz, ao vivo e pelo bag: rota ideal, trajetória recebida e trajetória real de cada veículo.</description>
+  <description>Visualização do comboio no RViz, ao vivo e pelo bag, e o vídeo do comboio montado depois, a partir do bag, com o erro lateral ao longo da rota.</description>
   <maintainer email="gujoseleite@gmail.com">Gustavo</maintainer>
   <license>Apache-2.0</license>
 
@@ -21,11 +21,13 @@
   <exec_depend>ftl_route_driver</exec_depend>
   <exec_depend>ftl_trajectory</exec_depend>
   <exec_depend>ftl_bringup</exec_depend>
+  <exec_depend>ftl_analysis</exec_depend>
+  <exec_depend>python3-matplotlib</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
 
   <test_depend>ament_flake8</test_depend>
   <test_depend>ament_pep257</test_depend>
   <test_depend>python3-pytest</test_depend>
-  <test_depend>ftl_analysis</test_depend>
 
   <export>
     <build_type>ament_python</build_type>

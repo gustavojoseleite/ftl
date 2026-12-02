@@ -19,13 +19,14 @@ setup(
     maintainer='Gustavo',
     maintainer_email='gujoseleite@gmail.com',
     description=(
-        'Visualização do comboio no RViz, ao vivo e pelo bag: rota ideal, trajetória recebida '
-        'e trajetória real de cada veículo.'),
+        'Visualização do comboio no RViz, ao vivo e pelo bag, e o vídeo do comboio montado '
+        'depois, a partir do bag, com o erro lateral ao longo da rota.'),
     license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
             'convoy_viz = ftl_viz.node:main',
+            'layout_video = ftl_viz.layout_video:main',
         ],
     },
 )

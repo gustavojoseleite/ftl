@@ -684,3 +684,32 @@ docker/run.sh --name sim-gui bash -lc \
   de cima seguindo o `target`, a 25 px/m (1 px ≈ 4 cm); erros menores só aparecem no painel.
 - **Campanha**: o RViz pesa no RTF; nunca abra durante uma campanha. O executor e os tópicos
   gravados não mudam por causa do `ftl_viz`.
+
+### Vídeo do comboio montado depois (`layout_video`)
+
+Para vídeos, não se grava a tela durante a simulação (o OBS custa 13–20% do RTF; ver
+`docs/experimentos/obs.md`). O `layout_video` monta o vídeo depois, só do bag de uma execução:
+
+```bash
+# Gazebo reproduzido + desenho, curvas 0 e 1, na raiz do workspace e com tela
+docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos/\
+layout-video.sh experiments/v3/b0_p90_field/1 experiments/tmp/layout/b0_p90_field"
+# só o desenho, sem o Gazebo (não precisa de tela)
+ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tmp/layout/b0
+```
+
+- **(A) Gazebo**, à esquerda: o `gazebo-replay-video.py` põe os veículos nas poses gravadas e
+  grava `curve_<n>.mp4` com o `curve_<n>.yaml` (instante simulado do começo e do fim), para cada
+  quadro casar com o mesmo instante do desenho.
+- **(B) Vista de cima** do comboio inteiro, girada para que ele fique na horizontal (líder à
+  direita), com o zoom ajustado ao comboio: caixas sobre o corpo, a executada de cada veículo na cor dele e a enviada pela
+  pickup, tracejada; mesmas cores do RViz.
+- **(C) Desvio lateral ao longo da rota "esticada"** (eixo x em `s`, eixo y em cm, curvas
+  sombreadas): **C1** `ideal>receb`, o que a pickup envia (e a executada dela); **C2**
+  `ideal>exec`, o que cada trator executa, até onde ele está agora.
+- **Tabela**: o erro decomposto de cada trator, agora e RMS desde o início, em fonte
+  monoespaçada. Mesmas definições do painel do `convoy_viz`; a recebida do E1 é o trilho refeito
+  (`ftl_viz.replay.TrailReplay`, mesmo amostrador e filtro do `trail_publisher`). Enquanto o
+  trator ainda está atrás do começo da recebida (na partida), `ideal>receb` e `receb>exec` ficam
+  em branco e não entram no RMS.
+- Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
