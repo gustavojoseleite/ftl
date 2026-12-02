@@ -1,5 +1,5 @@
 """
-O ``ftl_viz`` fica documentado e ligado ao ``gazebo-gui.sh`` (ftl-viz, R6, R8; viz-erro, R6).
+O ``ftl_viz`` fica documentado e ligado ao ``gazebo-gui.sh`` (ftl-viz, R6, R8; viz-referencia, R6).
 
 - ``gazebo-gui.sh`` aceita ``VIEW=gazebo|rviz|ambos``;
 - o README do ``ftl`` tem a seção do ``ftl_viz``, com os dois modos e as camadas;
@@ -32,7 +32,9 @@ def test_comparativa_points_to_ftl_viz():
     assert 'ftl_viz' in (DOCS / 'comparativa.md').read_text()
 
 
-def test_readme_documents_the_amplified_offset_and_panel():
+def test_readme_documents_the_antenna_lines_and_panel():
     section = (ROOT / 'README.md').read_text().split('## ftl_viz', 1)[1]
-    for k in ('offset/', 'gain:=', 'offset:=false', 'painel', 'window'):
+    for k in ('antena', 'sent/pickup', 'ideal>receb', 'receb>exec', 'ideal>exec', 'RMS',
+              'route:=true'):
         assert k in section, k
+    assert 'gain:=' not in section
