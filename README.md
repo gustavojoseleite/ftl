@@ -716,19 +716,30 @@ ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tm
   fonte monoespaçada.
 - Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
 
-**Ao vivo:** a mesma visão numa janela, numa simulação aberta com o `gazebo-gui.sh`. Com
-`VIEW=layout` o Gazebo roda sem janela (o cliente gráfico é o que mais pesa no RTF) e só a janela
-do layout abre:
+**Ao vivo:** a mesma visão no RViz, numa simulação aberta com o `gazebo-gui.sh`. Com
+`VIEW=layout` o Gazebo roda sem janela (o cliente gráfico é o que mais pesa no RTF) e abre só o
+RViz com o layout:
 
 ```bash
 docker/run.sh --name sim-gui bash -lc \
   "VIEW=layout /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
 ```
 
-O `layout_live` (`ros2 run ftl_viz layout_live --ros-args -p use_sim_time:=true`) monta a cena
+O `layout_rviz` (`ros2 run ftl_viz layout_rviz --ros-args -p use_sim_time:=true`) monta a cena
 pose a pose (`ftl_viz.live.LiveScene`: o caminho da pickup cresce e o desvio de cada trator é
-medido quando a pose dele chega, o mesmo resultado do `layout_video`) e redesenha a `rate` Hz
-(padrão 10). A escala de (C), no vídeo e ao vivo, acompanha o desvio visível em valores redondos
-(5, 10, 20, 50 cm…): cresce na hora e só encolhe depois de 3 s simulados com menos desvio. O
-desenho custa CPU e deixa a simulação mais lenta: é para assistir, nunca durante uma campanha;
-o vídeo para mostrar continua sendo o do bag.
+medido quando a pose dele chega, o mesmo resultado do `layout_video`) e, a `rate` Hz (padrão 10),
+publica em `/ftl_viz/layout` os marcadores do `ftl_viz.rviz_layout` e no `/tf` o quadro
+`ftl_layout`, no centro do comboio e girado na corda do último trator à pickup. O
+`config/layout.rviz` usa esse quadro como fixo: o comboio fica parado e horizontal na tela, com a
+pickup à direita; abaixo dele, o gráfico do desvio ao longo de `s` (a mesma janela e a mesma
+escala do vídeo, em valores redondos: 5, 10, 20, 50 cm…, que cresce na hora e só encolhe depois
+de 3 s simulados com menos desvio) e, ao lado, a tabela (agora, RMS e máximo). O zoom é fixo; a
+roda do mouse muda. O RViz desenha na placa de vídeo, a ~30 quadros por segundo; o nó usa ~20%
+de um núcleo (decodifica uma pose a cada 0,05 s simulados por veículo, `every`, e roda no
+`EventsExecutor`).
+
+`VIEW=layout-mpl` abre a mesma visão na janela matplotlib do `layout_live`, que redesenha a
+figura inteira a cada quadro (100–140 ms) e só chega a 4–5 quadros por segundo. RTF medido no
+E1, campo, mundo 90 (30 s cada): Gazebo sem janela e nada aberto 0,82; com o `layout_rviz` e o
+RViz 0,79; com o `layout_live` 0,74; com o cliente gráfico do Gazebo e o RViz ~0,64. É para
+assistir, nunca durante uma campanha; o vídeo para mostrar continua sendo o do bag.

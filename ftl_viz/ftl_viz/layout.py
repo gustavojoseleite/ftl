@@ -152,6 +152,58 @@ def _upto(data, t):
     return data[:int(np.searchsorted(data[:, 0], t, side='right'))] if len(data) else data
 
 
+def strip_window(scene, t):
+    """
+    Dá a janela de ``s`` de (C) no instante ``t``: do último trator à pickup, com folga.
+
+    Returns:
+        ``(primeiro, último, pickup)``, em m de ``s`` da rota; a janela tem pelo menos
+        ``MIN_WIDTH`` m e vai de ``BEHIND`` m atrás do último trator a ``AHEAD`` m à frente da
+        pickup.
+    """
+    lead = scene.reference.s_at(t)
+    lead = scene.offset + (lead if lead is not None else 0.0)
+    first = lead - MIN_WIDTH + AHEAD
+    for v in scene.names[1:]:
+        data = _upto(scene.deviation[v].data(), t)
+        finite = data[np.isfinite(data[:, 2])]
+        if len(finite):
+            first = min(first, scene.offset + float(finite[-1, 1]) - BEHIND)
+    return first, lead + AHEAD, lead
+
+
+def visible(scene, vehicle, t, first):
+    """O trecho do desvio do trator até ``t`` a partir de ``first``: ``(s em m, desvio em cm)``."""
+    data = _upto(scene.deviation[vehicle].data(), t)
+    s = scene.offset + data[:, 1]
+    keep = s >= first - 5.0  # só o trecho visível vai para o desenho
+    return s[keep], 100 * data[keep, 2]
+
+
+class ScaleHold:
+    """
+    A meia altura redonda do eixo de (C), em cm, que acompanha o desvio visível.
+
+    Cresce na hora e só encolhe depois de ``SHRINK`` s simulados abaixo, para o eixo não ficar
+    pulando.
+    """
+
+    def __init__(self):
+        """Começa na menor escala."""
+        self.value, self.lower_since = NICE[0], None
+
+    def update(self, peak_cm, t):
+        """Recebe o maior desvio visível no instante ``t`` e devolve a meia altura."""
+        want = nice_scale(peak_cm)
+        if want >= self.value:
+            self.value, self.lower_since = want, None
+        elif self.lower_since is None:
+            self.lower_since = t
+        elif t - self.lower_since >= SHRINK:
+            self.value, self.lower_since = want, None
+        return self.value
+
+
 class Renderer:
     """Desenha os quadros de uma cena, reaproveitando a figura entre eles."""
 
@@ -181,7 +233,7 @@ class Renderer:
         side = self.figure.add_subplot(grid[1, 1])
         side.axis('off')
         self.half = None  # meia largura atual da vista de cima, em m
-        self.yhalf, self.lower_since = NICE[0], None  # eixo de (C) e desde quando sobra
+        self.hold = ScaleHold()  # a meia altura do eixo de (C)
         self.table = side.text(0.02, 0.98, '', va='top', ha='left', family='monospace',
                                fontsize=10, transform=side.transAxes,
                                bbox={'boxstyle': 'round', 'fc': '#fafafa', 'ec': '#999999'})
@@ -230,6 +282,15 @@ class Renderer:
             self.dots[v], = ax.plot([], [], 'o', color=color, ms=6)
         ax.legend(loc='lower left', fontsize=8, ncol=len(scene.names), framealpha=0.85)
         self.now_line = ax.axvline(0.0, color='#555555', lw=0.8, ls=':')
+
+    @property
+    def yhalf(self):
+        """Dá a meia altura atual do eixo de (C), em cm."""
+        return self.hold.value
+
+    @yhalf.setter
+    def yhalf(self, value):
+        self.hold.value, self.hold.lower_since = value, None
 
     def _positions(self, t):
         """Dá ``{veículo: (x, y)}`` da base de cada veículo que já tem pose em ``t``."""
@@ -303,38 +364,18 @@ class Renderer:
         self.top.set_ylim(-self.half * aspect, self.half * aspect)
 
     def _update_strip(self, t):
-        scene = self.scene
-        lead = scene.reference.s_at(t)
-        lead = scene.offset + (lead if lead is not None else 0.0)
-        first = lead - MIN_WIDTH + AHEAD
-        for v in self.curves:  # a janela vai do último trator à pickup
-            data = _upto(scene.deviation[v].data(), t)
-            finite = data[np.isfinite(data[:, 2])]
-            if len(finite):
-                first = min(first, scene.offset + float(finite[-1, 1]) - BEHIND)
+        first, last, lead = strip_window(self.scene, t)
         peak = 0.0
         for v, line in self.curves.items():
-            data = _upto(scene.deviation[v].data(), t)
-            x = scene.offset + data[:, 1]
-            keep = x >= first - 5.0  # só o trecho visível vai para o desenho
-            x, y = x[keep], 100 * data[keep, 2]
+            x, y = visible(self.scene, v, t, first)
             line.set_data(x, y)
             finite = np.isfinite(y)
             self.dots[v].set_data(x[finite][-1:], y[finite][-1:])
             if finite.any():
                 peak = max(peak, float(np.max(np.abs(y[finite]))))
-        self.strip.set_xlim(first, lead + AHEAD)
+        self.strip.set_xlim(first, last)
         self.now_line.set_xdata([lead, lead])
-        # A escala acompanha o desvio visível: cresce na hora e só encolhe depois de SHRINK s
-        # simulados abaixo, para o eixo não ficar pulando.
-        want = nice_scale(peak)
-        if want >= self.yhalf:
-            self.yhalf, self.lower_since = want, None
-        elif self.lower_since is None:
-            self.lower_since = t
-        elif t - self.lower_since >= SHRINK:
-            self.yhalf, self.lower_since = want, None
-        self.strip.set_ylim(-self.yhalf, self.yhalf)
+        self.strip.set_ylim(-self.hold.update(peak, t), self.hold.value)
 
     def _update_table(self, t):
         rows = [(v, self.scene.deviation[v].at(t)) for v in self.scene.names[1:]]

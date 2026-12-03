@@ -1,0 +1,54 @@
+Panels: []
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Layout
+      Namespaces: {}
+      Topic:
+        Depth: 50
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /ftl_viz/layout
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 244; 244; 242
+    Fixed Frame: ftl_layout
+    Frame Rate: 30
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Angle: 0
+      Class: rviz_default_plugins/TopDownOrtho
+      Enable Stereo Rendering:
+        Stereo Eye Separation: 0.06
+        Stereo Focal Distance: 1
+        Swap Stereo Eyes: false
+        Value: false
+      Invert Z Axis: false
+      Name: Current View
+      Near Clip Distance: 0.01
+      Scale: 13.5
+      Target Frame: <Fixed Frame>
+      Value: TopDownOrtho (rviz_default_plugins)
+      X: 1
+      Y: -19.5
+    Saved: ~
+Window Geometry:
+  Displays:
+    collapsed: true
+  Height: 1100
+  Hide Left Dock: true
+  Hide Right Dock: true
+  Width: 1500
+  X: 200
+  Y: 0

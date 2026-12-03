@@ -28,6 +28,7 @@ setup(
             'convoy_viz = ftl_viz.node:main',
             'layout_video = ftl_viz.layout_video:main',
             'layout_live = ftl_viz.layout_live:main',
+            'layout_rviz = ftl_viz.layout_rviz:main',
         ],
     },
 )
