@@ -186,8 +186,13 @@ class LayoutMarkers:
 
     def build(self, t, full=False):
         """Os marcadores do instante ``t``; as linhas, só no pedaço que mudou (ou todas)."""
-        out = self._lines(full) + self._vehicles()
-        out += self._chart(t) + self._table(t)
+        world = self._lines(full) + self._vehicles()
+        # O quadro fixo do RViz (FRAME) anda com o comboio. Sem frame_locked, o RViz posiciona
+        # cada marcador do mundo com a transformação de quando ele chegou e não o move mais: os
+        # pedaços antigos das linhas, que não são republicados, ficam deslocados dos novos.
+        for marker in world:
+            marker.frame_locked = True
+        out = world + self._chart(t) + self._table(t)
         if full:
             self._last = {}
         else:
