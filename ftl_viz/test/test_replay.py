@@ -1,48 +1,12 @@
 """
-Os dados do layout tirados das poses: trajetórias, caminho da pickup e desvio de cada trator.
+O caminho da pickup e o desvio de cada trator em relação a ele.
 
 viz-layout (R1, R2) e viz-ref-pickup (R1, R2, R5). Geometria de teste: retas em +x.
 """
 
-from collections import namedtuple
-import math
-import types
-
-from ftl_route_driver.routes import Route
-from ftl_viz import layers, replay
+from ftl_viz import replay
 import numpy as np
 import pytest
-
-Sample = namedtuple('Sample', 'time recorded message')
-
-
-def _pose(t, x, y, yaw, odometry=False):
-    position = types.SimpleNamespace(x=x, y=y, z=0.0)
-    orientation = types.SimpleNamespace(x=0.0, y=0.0, z=math.sin(yaw / 2), w=math.cos(yaw / 2))
-    pose = types.SimpleNamespace(position=position, orientation=orientation)
-    message = types.SimpleNamespace(pose=types.SimpleNamespace(pose=pose) if odometry else pose)
-    return Sample(t, t, message)
-
-
-def _straight(y, x0=0.0, speed=3.0, duration=40.0, rate=10.0, odometry=False):
-    count = int(duration * rate)
-    return [_pose(k / rate, x0 + speed * k / rate, y, 0.0, odometry) for k in range(count)]
-
-
-def test_track_from_pose_and_odometry_samples():
-    pose = replay.Track.from_samples(_straight(0.3), step=0.0)
-    odom = replay.Track.from_samples(_straight(1.0, odometry=True), step=0.0)
-    assert len(pose.t) == 400 and len(odom.t) == 400
-    assert pose.y[0] == pytest.approx(0.3) and odom.y[-1] == pytest.approx(1.0)
-
-
-def test_track_step_until_and_antenna():
-    track = replay.Track.from_samples(_straight(0.0, speed=1.0), step=0.5)
-    assert np.all(np.diff(track.x) >= 0.5 - 1e-9)
-    full = replay.Track.from_samples(_straight(0.0), step=0.0)
-    assert len(full.until(1.0).t) == 11
-    assert full.antenna('tractor_1').x[0] == pytest.approx(layers.ANTENNA['tractor'])
-    assert full.antenna('pickup').x[0] == pytest.approx(layers.ANTENNA['leader'])
 
 
 def test_reference_projection():
@@ -110,29 +74,6 @@ def test_deviation_without_reference_is_blank():
 
 
 def test_old_decomposition_is_gone():
-    for name in ('TrailReplay', 'received', 'decompose', 'error_series', 'RECEIVED_WINDOW'):
+    for name in ('TrailReplay', 'received', 'decompose', 'error_series', 'RECEIVED_WINDOW',
+                 'Track', 'curve_window', 'frame_times', 'write_sidecar', 'read_sidecar'):
         assert not hasattr(replay, name), name
-
-
-def test_curve_window_and_frame_times():
-    route = Route([('straight', 100.0), ('turn', 90.0, 30.0), ('straight', 150.0)],
-                  (0.0, 0.0, 0.0))
-    samples = []
-    for k in range(1200):
-        s = 3.0 * k / 10.0
-        x, y, heading = route.at(min(s, route.length))
-        samples.append(_pose(k / 10.0, x, y, heading))
-    leader = replay.Track.from_samples(samples, step=0.0)
-    t0, t1 = replay.curve_window(route, leader, 0, before=30.0, tail=60.0)
-    assert t0 == pytest.approx(70.0 / 3.0, abs=0.2)
-    assert t1 == pytest.approx((100.0 + math.pi / 2 * 30.0 + 60.0) / 3.0, abs=0.2)
-    assert replay.curve_window(route, leader, 5) is None
-    times = replay.frame_times(10.0, 20.0, 11)
-    assert times[0] == 10.0 and times[-1] == 20.0 and len(times) == 11
-
-
-def test_sidecar_round_trip(tmp_path):
-    path = tmp_path / 'curve_0.yaml'
-    replay.write_sidecar(path, 12.5, 80.25, 30, 'tractor_3')
-    assert replay.read_sidecar(path) == {'t0': 12.5, 't1': 80.25, 'fps': 30,
-                                         'target': 'tractor_3'}

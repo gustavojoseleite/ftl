@@ -3,13 +3,12 @@
 <package format="3">
   <name>ftl_viz</name>
   <version>0.1.0</version>
-  <description>Visualização do comboio no RViz, ao vivo e pelo bag, e o vídeo do comboio montado depois, a partir do bag, com o erro lateral ao longo da rota.</description>
+  <description>Layout do comboio no RViz, ao vivo e pelo bag: vista de cima, desvio de cada trator em relação ao caminho da pickup ao longo da rota e tabela.</description>
   <maintainer email="gujoseleite@gmail.com">Gustavo</maintainer>
   <license>Apache-2.0</license>
 
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
-  <exec_depend>nav_msgs</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>tf2_ros_py</exec_depend>
   <exec_depend>tf2_msgs</exec_depend>
@@ -19,10 +18,7 @@
   <exec_depend>ros2bag</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
   <exec_depend>ftl_route_driver</exec_depend>
-  <exec_depend>ftl_trajectory</exec_depend>
-  <exec_depend>ftl_bringup</exec_depend>
   <exec_depend>ftl_analysis</exec_depend>
-  <exec_depend>python3-matplotlib</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
 
   <test_depend>ament_flake8</test_depend>

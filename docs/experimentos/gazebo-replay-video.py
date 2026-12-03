@@ -9,11 +9,9 @@ veículos só são postos onde estavam. Por isso o vídeo não interfere nos res
 execução que as métricas medem e anda no tempo real da simulação, seja qual for o RTF com que ela
 rodou. As rodas não giram nem esterçam: só a pose do chassi é reproduzida.
 
-O Gazebo não desenha faixas no chão: a rota ideal e as trajetórias ficam no RViz (``ftl_viz``),
-que lê o mesmo bag, ou no vídeo do layout (``layout_video``). Ao lado de cada ``curve_<n>.mp4``
-fica um ``curve_<n>.yaml`` com o instante simulado do começo e do fim (``t0``, ``t1``), para o
-``layout_video`` casar cada quadro com o mesmo instante. Criar os modelos das faixas durante a gravação congelava o vídeo a cada
-segundo. A câmera segue o ``--target`` de cima.
+O Gazebo não desenha faixas no chão: as trajetórias e o desvio de cada trator ficam no RViz
+(``ftl_viz``, ``viz.launch.py run:=``), que lê o mesmo bag. Criar os modelos das faixas durante a
+gravação congelava o vídeo a cada segundo. A câmera segue o ``--target`` de cima.
 
 Uso, no contêiner com GUI, com o servidor e o cliente já de pé (o ``.sh`` cuida disso):
 ``python3 gazebo-replay-video.py <execução> --out <pasta> [--curves 0,1] [--speed 1]``.
@@ -28,7 +26,6 @@ import time
 from ftl_analysis import bag
 from ftl_analysis.segments import segments
 from ftl_route_driver.routes import route as load_route
-from ftl_viz.replay import write_sidecar
 from gz.msgs10.boolean_pb2 import Boolean
 from gz.msgs10.pose_v_pb2 import Pose_V
 from gz.msgs10.world_control_pb2 import WorldControl
@@ -151,8 +148,6 @@ def main(argv=None):
             _place(node, world, tracks, t)
             time.sleep(max(0.0, 1.0 / FPS - (time.monotonic() - wall0) % (1.0 / FPS)))
         recorder.communicate(b'q')
-        # O instante simulado do começo e do fim, para o layout_video casar cada quadro.
-        write_sidecar(path.with_suffix('.yaml'), start, t, FPS, args.target)
         print(f'curve {index}: {t - start:.1f} s simulated, saved {path}')
 
 

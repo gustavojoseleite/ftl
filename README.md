@@ -22,7 +22,7 @@ ftl_msgs/         as mensagens que ligam os módulos da solução
 ftl_route_driver/ o motorista roteirizado do líder: percorre a rota do mundo sozinho
 ftl_template/     o pacote modelo: copie-o para começar um pacote novo
 ftl_trajectory/   o trilho único: amostragem adaptativa, CCMA, publicador e seguidor do trilho
-ftl_viz/          o comboio no RViz, ao vivo e pelo bag: rota ideal, trajetória recebida e real
+ftl_viz/          o comboio no RViz, ao vivo e pelo bag: desvio de cada trator em relação à pickup
 ```
 
 ## Pacotes novos
@@ -639,107 +639,46 @@ mostra o trecho pedido (por exemplo, `curve_0`) com uma folga de 5 m. A rota e o
 
 ## ftl_viz: o comboio no RViz
 
-O `convoy_viz` desenha, no RViz, a trajetória que o líder **envia** e a que cada veículo
-**executou**, com um painel do erro decomposto de cada trator. Funciona ao vivo e a partir do bag de qualquer execução
-(`experiments/v<n>/<rótulo>/<semente>`).
+O RViz mostra, numa janela só, o quão longe cada trator anda da pickup: a pickup gera a rota, e a
+referência é o caminho que ela executou (pose real, na antena). Funciona ao vivo e a partir do
+bag de qualquer execução (`experiments/v<n>/<rótulo>/<semente>`).
 
 ```bash
+# ao vivo: o caso da comparativa com o Gazebo sem janela e o RViz (VIEW=rviz), ou com os dois
+# (VIEW=ambos)
+docker/run.sh --name sim-gui bash -lc \
+  "VIEW=rviz /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
+# ao vivo, ligado a uma simulação que já está rodando (mesmo ROS_DOMAIN_ID)
+ros2 launch ftl_viz viz.launch.py live:=true world:=citrus_farm_90
 # pelo bag, no contêiner com tela
 ros2 launch ftl_viz viz.launch.py run:=experiments/v3/e1_p90_c0/1 [rate:=1.0] [start:=0]
-# ao vivo, ligado a uma simulação que já está rodando (mesmo ROS_DOMAIN_ID)
-ros2 launch ftl_viz viz.launch.py live:=true follower:=trail world:=citrus_farm_90
-# ou o caso da comparativa já com o RViz (VIEW=rviz) ou com o RViz e o Gazebo (VIEW=ambos)
-docker/run.sh --name sim-gui bash -lc \
-  "VIEW=ambos /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 c0"
 ```
 
-- **Ponto de referência**: tudo é desenhado na antena GNSS projetada no chão, como nas métricas
-  do `ftl_analysis` (1,075 m à frente da base no trator, 1,545 m na pickup). A caixinha de cada
-  veículo fica sobre o corpo real, não centrada na base (o eixo traseiro).
-- **Camadas** (`/ftl_viz/markers`, uma por `ns`, que o painel *Displays* do RViz liga e desliga):
-  - `sent/pickup`: a trajetória que o líder envia (o `ftl/state` dele, na antena), preta e
-    tracejada, nos dois casos;
-  - `real/<veículo>`: a executada (`/ground_truth/<v>/pose`), contínua e na mesma cor da caixinha
-    do veículo: líder cinza, T1 laranja, T2 verde, T3 roxo, T4 azul;
-  - `vehicles`: a caixinha e o nome de cada veículo;
-  - `distance`: um painel ao lado do `target` (padrão `tractor_3`), deslocado de `panel_x`,
-    `panel_y` m, com a legenda e o erro decomposto de cada trator, no instante e em **RMS** desde
-    o início (acumulado só enquanto o trator anda):
-    - `ideal>receb`: da recebida à rota ideal, o erro do que chega ao trator (o líder dirigindo e
-      a construção do trilho ou, na B0, a cadeia de estimativas);
-    - `receb>exec`: da executada à recebida, o erro do próprio trator (controle e localização);
-    - `ideal>exec`: da executada à rota ideal, o total.
+O `viz.launch.py` sobe o `layout_rviz` e o RViz com o `config/layout.rviz`; com `run:=`, também o
+`ros2 bag play --clock` (líder, tratores e mundo saem do `config.yaml` da execução). A pausa do
+bag é pelo serviço do player:
+`ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused`.
 
-    A recebida é a do próprio trator (E1: o trilho; B0: a estimada do veículo da frente), levada
-    à antena dele. Enquanto o trator ainda está atrás do começo da recebida (na partida),
-    `ideal>receb` e `receb>exec` ficam em branco e não entram no RMS; antes, a distância até a
-    ponta entrava e inflava o RMS de `receb>exec` (~1 m nos vídeos de 02/12). O texto é só ASCII, porque a fonte do RViz não tem `×`;
-  - `route`: a rota ideal, só com `route:=true` (no `gazebo-gui.sh`, `VIZ_ARGS="route:=true"`);
-    `estimate/<veículo>`: a estimada, só com `estimate:=true`.
-  - As recebidas por trator (`received/…`) e a camada ampliada (`offset/…`) das versões
-    anteriores saíram: poluíam a vista, e o painel já dá o erro de cada uma.
-- **Pelo bag**: o `ftl/trail` não é gravado; no E1 o launch sobe o mesmo `trail_publisher`, com os
-  parâmetros da execução, que o refaz a partir do `ftl/state` gravado do líder. Com `start` maior
-  que 0, o trilho refeito começa ali. A pausa é pelo serviço do player:
-  `ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused`.
-- **Câmera**: o `convoy_viz` publica no `/tf` a pose real de cada veículo; a `convoy.rviz` abre
-  de cima seguindo o `target`, a 25 px/m (1 px ≈ 4 cm); erros menores só aparecem no painel.
+- **Quadro do comboio**: o `layout_rviz` publica no `/tf` o quadro `ftl_layout`, no centro dos
+  veículos e girado na corda do último trator à pickup; o `layout.rviz` o usa como quadro fixo.
+  O comboio fica parado e horizontal na tela, com a pickup à direita; o zoom é fixo e a roda do
+  mouse muda.
+- **Vista de cima** (`/ftl_viz/layout`): o caminho da pickup em preto, o de cada trator na cor
+  dele (T1 laranja, T2 verde, T3 roxo, T4 azul) e a caixa de cada veículo sobre o corpo, com o
+  nome. Todo ponto é a antena GNSS projetada no chão, como nas métricas do `ftl_analysis`
+  (1,075 m à frente da base no trator, 1,545 m na pickup).
+- **Gráfico**, abaixo do comboio: o desvio lateral de cada trator em relação ao caminho da
+  pickup, em cm (+ à esquerda), ao longo de `s` da rota (curvas sombreadas), do último trator a
+  10 m à frente da pickup. A escala é redonda (5, 10, 20, 50 cm…): cresce na hora e só encolhe
+  depois de 3 s simulados com menos desvio. Enquanto o trator ainda está atrás do começo do
+  caminho da pickup (na partida), não há desvio.
+- **Tabela**, ao lado: por trator, o desvio agora (com sinal), o RMS e o máximo desde o início,
+  em m.
+- **Custo**: o RViz desenha na placa de vídeo, a ~30 quadros por segundo; o nó usa ~20% de um
+  núcleo (decodifica uma pose a cada 0,05 s simulados por veículo e roda no `EventsExecutor`).
+  RTF medido no E1, campo, mundo 90 (30 s cada): Gazebo sem janela e nada aberto 0,82; com o
+  RViz (`VIEW=rviz`) 0,79; com o cliente gráfico do Gazebo e o RViz ~0,64.
 - **Campanha**: o RViz pesa no RTF; nunca abra durante uma campanha. O executor e os tópicos
   gravados não mudam por causa do `ftl_viz`.
-
-### Vídeo do comboio montado depois (`layout_video`)
-
-Para vídeos, não se grava a tela durante a simulação (o OBS custa 13–20% do RTF; ver
-`docs/experimentos/obs.md`). O `layout_video` monta o vídeo depois, só do bag de uma execução:
-
-```bash
-# Gazebo reproduzido + desenho, curvas 0 e 1, na raiz do workspace e com tela
-docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos/\
-layout-video.sh experiments/v3/b0_p90_field/1 experiments/tmp/layout/b0_p90_field"
-# só o desenho, sem o Gazebo (não precisa de tela)
-ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tmp/layout/b0
-```
-
-- **(A) Gazebo**, à esquerda: o `gazebo-replay-video.py` põe os veículos nas poses gravadas e
-  grava `curve_<n>.mp4` com o `curve_<n>.yaml` (instante simulado do começo e do fim), para cada
-  quadro casar com o mesmo instante do desenho.
-- **Referência: o caminho da pickup.** A pickup gera a rota; o que interessa é o quão longe
-  cada trator anda do caminho que ela executou (pose real, na antena). Não entram a rota ideal,
-  a trajetória enviada nem a decomposição do painel do RViz.
-- **(B) Vista de cima** do comboio inteiro, girada para que ele fique na horizontal (líder à
-  direita), com o zoom ajustado ao comboio: o caminho da pickup em preto, o de cada trator na cor
-  dele e as caixas sobre o corpo; mesmas cores do RViz.
-- **(C) Desvio de cada trator em relação ao caminho da pickup**, em cm (+ à esquerda), ao longo
-  dele (eixo x no `s` da rota, curvas sombreadas), cada um até onde está agora. Enquanto o trator
-  ainda está atrás do começo do caminho da pickup (na partida), não há desvio.
-- **Tabela**: por trator, o desvio agora (com sinal), o RMS e o máximo desde o início, em m, em
-  fonte monoespaçada.
-- Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
-
-**Ao vivo:** a mesma visão no RViz, numa simulação aberta com o `gazebo-gui.sh`. Com
-`VIEW=layout` o Gazebo roda sem janela (o cliente gráfico é o que mais pesa no RTF) e abre só o
-RViz com o layout:
-
-```bash
-docker/run.sh --name sim-gui bash -lc \
-  "VIEW=layout /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
-```
-
-O `layout_rviz` (`ros2 run ftl_viz layout_rviz --ros-args -p use_sim_time:=true`) monta a cena
-pose a pose (`ftl_viz.live.LiveScene`: o caminho da pickup cresce e o desvio de cada trator é
-medido quando a pose dele chega, o mesmo resultado do `layout_video`) e, a `rate` Hz (padrão 10),
-publica em `/ftl_viz/layout` os marcadores do `ftl_viz.rviz_layout` e no `/tf` o quadro
-`ftl_layout`, no centro do comboio e girado na corda do último trator à pickup. O
-`config/layout.rviz` usa esse quadro como fixo: o comboio fica parado e horizontal na tela, com a
-pickup à direita; abaixo dele, o gráfico do desvio ao longo de `s` (a mesma janela e a mesma
-escala do vídeo, em valores redondos: 5, 10, 20, 50 cm…, que cresce na hora e só encolhe depois
-de 3 s simulados com menos desvio) e, ao lado, a tabela (agora, RMS e máximo). O zoom é fixo; a
-roda do mouse muda. O RViz desenha na placa de vídeo, a ~30 quadros por segundo; o nó usa ~20%
-de um núcleo (decodifica uma pose a cada 0,05 s simulados por veículo, `every`, e roda no
-`EventsExecutor`).
-
-`VIEW=layout-mpl` abre a mesma visão na janela matplotlib do `layout_live`, que redesenha a
-figura inteira a cada quadro (100–140 ms) e só chega a 4–5 quadros por segundo. RTF medido no
-E1, campo, mundo 90 (30 s cada): Gazebo sem janela e nada aberto 0,82; com o `layout_rviz` e o
-RViz 0,79; com o `layout_live` 0,74; com o cliente gráfico do Gazebo e o RViz ~0,64. É para
-assistir, nunca durante uma campanha; o vídeo para mostrar continua sendo o do bag.
+- **Vídeo do Gazebo a partir do bag**: `docs/experimentos/gazebo-replay-video.sh`
+  (`comparativa.md`); gravar a tela durante a simulação custa RTF.

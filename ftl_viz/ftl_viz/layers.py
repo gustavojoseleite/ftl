@@ -1,10 +1,10 @@
 """
-As camadas do ``convoy_viz``: geometria, cores e marcadores, sem nó.
+As peças do layout no RViz: geometria, cores e marcadores, sem nó.
 
-Cada veículo tem uma cor própria, a mesma na caixinha e na linha executada: o líder em cinza e os
-tratores em cores bem distintas (laranja, verde, roxo, azul). A trajetória que o líder envia é
-preta e tracejada. Todo ponto desenhado é a antena GNSS projetada no chão, como no
-``ftl_analysis`` (``geometry.ANTENNA``).
+Cada veículo tem uma cor própria, a mesma na caixa, no rastro e no gráfico: o líder em cinza e os
+tratores em cores bem distintas (laranja, verde, roxo, azul); o caminho da pickup é preto. Todo
+ponto desenhado é a antena GNSS projetada no chão, como no ``ftl_analysis``
+(``geometry.ANTENNA``).
 """
 
 import math
@@ -12,7 +12,6 @@ import math
 from geometry_msgs.msg import Point
 from visualization_msgs.msg import Marker
 
-ROUTE = '#bdbcb6'
 LEADER = '#7a7974'
 SENT = '#1f1f1f'
 TRACTORS = ['#e8743b', '#2a9d4b', '#8a4fbf', '#1f6fd1']
@@ -38,48 +37,6 @@ def ahead(vehicle, x, y, yaw, distance):
 def antenna(vehicle, x, y, yaw):
     """Dá a antena projetada no chão, a partir da pose da base."""
     return ahead(vehicle, x, y, yaw, ANTENNA[kind(vehicle)])
-
-
-def shift_forward(points, distance):
-    """
-    Anda cada ponto de uma linha ``distance`` m no rumo dela.
-
-    O rumo de cada ponto é o do segmento que sai dele (o último usa o que chega). Serve para levar
-    um caminho da base à antena: se a base segue o caminho, a antena segue o caminho deslocado.
-
-    Args:
-        points: A linha, ``[(x, y)]``.
-        distance: Quanto andar, em m.
-
-    Returns:
-        A linha deslocada; com menos de dois pontos, a própria linha.
-    """
-    if len(points) < 2:
-        return list(points)
-    result = []
-    for k, (x, y) in enumerate(points):
-        a, b = (points[k], points[k + 1]) if k + 1 < len(points) else (points[k - 1], points[k])
-        heading = math.atan2(b[1] - a[1], b[0] - a[0])
-        result.append((x + distance * math.cos(heading), y + distance * math.sin(heading)))
-    return result
-
-
-class Rms:
-    """A raiz da média dos quadrados de uma série; ``None`` não entra."""
-
-    def __init__(self):
-        """Começa vazio."""
-        self.total, self.count = 0.0, 0
-
-    def add(self, value):
-        """Acrescenta um valor, se não é ``None``."""
-        if value is not None:
-            self.total += value * value
-            self.count += 1
-
-    def value(self):
-        """O RMS até aqui, ou ``None`` sem valores."""
-        return math.sqrt(self.total / self.count) if self.count else None
 
 
 class Polyline:
@@ -115,78 +72,6 @@ class Polyline:
         return max(0, len(self.chunks()) - 1)
 
 
-def dashes(points, length=0.5):
-    """
-    Tracejado de uma linha: traços e vãos alternados de ``length`` metros.
-
-    Args:
-        points: A linha, ``[(x, y)]``.
-        length: O tamanho do traço e do vão, em m.
-
-    Returns:
-        Os traços, ``[((x0, y0), (x1, y1))]``, para um ``LINE_LIST``.
-    """
-    result = []
-    if len(points) < 2:
-        return result
-    drawing, remain, start = True, length, points[0]
-    for a, b in zip(points, points[1:]):
-        size, pos = math.dist(a, b), 0.0
-        while size - pos >= remain - 1e-9 and size > 0.0:
-            pos += remain
-            point = (a[0] + (b[0] - a[0]) * pos / size, a[1] + (b[1] - a[1]) * pos / size)
-            if drawing:
-                result.append((start, point))
-            start, drawing, remain = point, not drawing, length
-        remain -= size - pos
-    if drawing and remain < length - 1e-9:
-        result.append((start, points[-1]))
-    return result
-
-
-def before_start(points, x, y):
-    """
-    Diz se o trator em ``(x, y)`` ainda não chegou à linha recebida.
-
-    Vale quando a linha tem menos de dois pontos (sem rumo) ou quando ``(x, y)`` fica atrás do
-    primeiro ponto, no rumo do primeiro segmento, como na partida. Aí a distância até a ponta
-    não é erro de seguimento: ``ideal>receb`` e ``receb>exec`` ficam em branco e fora do RMS.
-    """
-    if len(points) < 2:
-        return True
-    (ax, ay), (bx, by) = points[0], points[1]
-    return (x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0.0
-
-
-def nearest(points, x, y):
-    """
-    O ponto de uma linha mais próximo de ``(x, y)``.
-
-    Args:
-        points: A linha, ``[(x, y)]``.
-        x: Posição em X, em m.
-        y: Posição em Y, em m.
-
-    Returns:
-        ``(distância, (px, py))``, ou ``None`` com a linha vazia.
-    """
-    if not points:
-        return None
-    if len(points) == 1:
-        return math.dist(points[0], (x, y)), points[0]
-    best = None
-    for (ax, ay), (bx, by) in zip(points, points[1:]):
-        dx, dy = bx - ax, by - ay
-        length2 = dx * dx + dy * dy
-        t = 0.0 if length2 == 0.0 else min(max(((x - ax) * dx + (y - ay) * dy) / length2, 0.0),
-                                           1.0)
-        point = (ax + t * dx, ay + t * dy)
-        distance = math.dist(point, (x, y))
-        if best is None or distance < best[0]:
-            best = (distance, point)
-    return best
-
-
 def rgba(color, alpha=1.0):
     """``'#rrggbb'`` em ``(r, g, b, a)``, de 0 a 1."""
     return (int(color[1:3], 16) / 255, int(color[3:5], 16) / 255, int(color[5:7], 16) / 255,
@@ -205,64 +90,9 @@ def vehicles(leader, followers):
     return [leader] + [f'tractor_{k + 1}' for k in range(followers)]
 
 
-def received_sources(leader, followers, follower):
-    """
-    De onde vem a trajetória recebida por cada trator.
-
-    Args:
-        leader: Nome do líder.
-        followers: Número de tratores.
-        follower: ``trail`` (E1) ou ``pure_pursuit`` (B0).
-
-    Returns:
-        ``{trator: (tipo, tópico)}``: no E1, ``('trail', '/tractor_1/ftl/trail')`` para todos;
-        na B0, ``('state', '/<veículo da frente>/ftl/state')``.
-
-    Raises:
-        ValueError: Se ``follower`` não é ``trail`` nem ``pure_pursuit``.
-    """
-    names = vehicles(leader, followers)
-    if follower == 'trail':
-        return {t: ('trail', f'/{names[1]}/ftl/trail') for t in names[1:]}
-    if follower == 'pure_pursuit':
-        return {t: ('state', f'/{ahead}/ftl/state') for ahead, t in zip(names, names[1:])}
-    raise ValueError(f'follower: {follower!r} is not trail or pure_pursuit')
-
-
 def yaw(x, y, z, w):
     """O rumo de um quatérnio, em rad."""
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
-
-
-def _cell(value):
-    return '  -  ' if value is None else f'{value:.2f}'
-
-
-def panel_text(rows):
-    """
-    O texto do painel: legenda e o erro decomposto de cada trator, só com ASCII.
-
-    Args:
-        rows: ``[(trator, agora, rms)]``; ``agora`` e ``rms`` são ``(ideal_receb, receb_exec,
-            ideal_exec)`` em m, com ``None`` sem dados.
-
-    Returns:
-        A legenda, a tabela do instante e a do RMS desde o início.
-    """
-    head = 'ideal>receb   receb>exec   ideal>exec'
-    lines = ['- - - enviada pela pickup     ____ executada (cor do veiculo)',
-             f'erro (m) agora    {head}']
-    for label, column in (('agora', 1), ('RMS', 2)):
-        if label == 'RMS':
-            lines.append(f'RMS desde o inicio  {head}')
-        for row in rows:
-            tractor, values = row[0], row[column]
-            name = 'T' + tractor.split('_')[-1] if tractor.startswith('tractor_') else tractor
-            if all(v is None for v in values):
-                lines.append(f'{name}   sem dados')
-            else:
-                lines.append(f'{name}   ' + '        '.join(_cell(v) for v in values))
-    return '\n'.join(lines)
 
 
 def _marker(ns, ident, kind, color, frame, alpha=1.0):
@@ -289,7 +119,7 @@ def line_marker(ns, ident, points, color, width, frame, z=0.0, alpha=1.0):
 
 
 def dash_marker(ns, ident, segments, color, width, frame, z=0.0, alpha=1.0):
-    """Um ``LINE_LIST`` com os traços de ``dashes``."""
+    """Um ``LINE_LIST`` com os segmentos ``[((x0, y0), (x1, y1))]``."""
     marker = _marker(ns, ident, Marker.LINE_LIST, color, frame, alpha)
     marker.scale.x = float(width)
     for a, b in segments:
