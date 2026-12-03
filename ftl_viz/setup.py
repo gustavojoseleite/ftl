@@ -27,6 +27,7 @@ setup(
         'console_scripts': [
             'convoy_viz = ftl_viz.node:main',
             'layout_video = ftl_viz.layout_video:main',
+            'layout_live = ftl_viz.layout_live:main',
         ],
     },
 )

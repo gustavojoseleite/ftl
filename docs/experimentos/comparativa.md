@@ -185,8 +185,11 @@ docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos
 layout-video.sh experiments/v3/e1_p90_field/1 experiments/tmp/layout/e1_p90_field"
 ```
 
-Opções: `--curves 0,1` e `--target tractor_3`. Saída: `gazebo/curve_<n>.{mp4,yaml}`,
-`layout_<n>.mp4` e `layout.mp4`.
+Opções: `--curves 0,1`, `--target tractor_3` e `--height 45`. Saída:
+`gazebo/curve_<n>.{mp4,yaml}`, `layout_<n>.mp4` e `layout.mp4`.
+
+Para assistir ao vivo com a mesma visão, `VIEW=layout` no `gazebo-gui.sh` abre o Gazebo e a
+janela do `layout_live` (README, seção `ftl_viz`); ela pesa no RTF, como o RViz.
 
 ### Vídeo com o OBS
 

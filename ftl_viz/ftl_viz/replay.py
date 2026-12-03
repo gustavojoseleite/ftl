@@ -27,8 +27,9 @@ import numpy as np
 import yaml
 
 # Comprimento final da recebida em que se busca o ponto mais próximo, em m. Cobre o comboio
-# esticado (no E1 os tratores partem atrasados) sem chegar à volta anterior da rota.
-RECEIVED_WINDOW = 300.0
+# esticado (no E1 os tratores partem atrasados e ficam centenas de metros atrás do líder) sem
+# chegar à volta anterior da rota (~1460 m).
+RECEIVED_WINDOW = 500.0
 TRAIL = {'d_base': 1.0, 'd_min': 0.25, 'dpsi_max_deg': 3.0, 'w_ma': 5, 'w_cc': 3,
          'max_jump': 10.0, 'max_back': 0.5}  # os padrões do trail_publisher
 GAP = 5.0  # um salto de s maior que isto, em m, quebra a linha do desvio lateral
