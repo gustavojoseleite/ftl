@@ -703,17 +703,17 @@ ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tm
 - **(A) Gazebo**, à esquerda: o `gazebo-replay-video.py` põe os veículos nas poses gravadas e
   grava `curve_<n>.mp4` com o `curve_<n>.yaml` (instante simulado do começo e do fim), para cada
   quadro casar com o mesmo instante do desenho.
+- **Referência: o caminho da pickup.** A pickup gera a rota; o que interessa é o quão longe
+  cada trator anda do caminho que ela executou (pose real, na antena). Não entram a rota ideal,
+  a trajetória enviada nem a decomposição do painel do RViz.
 - **(B) Vista de cima** do comboio inteiro, girada para que ele fique na horizontal (líder à
-  direita), com o zoom ajustado ao comboio: caixas sobre o corpo, a executada de cada veículo na cor dele e a enviada pela
-  pickup, tracejada; mesmas cores do RViz.
-- **(C) Desvio lateral ao longo da rota "esticada"** (eixo x em `s`, eixo y em cm, curvas
-  sombreadas): **C1** `ideal>receb`, o que a pickup envia (e a executada dela); **C2**
-  `ideal>exec`, o que cada trator executa, até onde ele está agora.
-- **Tabela**: o erro decomposto de cada trator, agora e RMS desde o início, em fonte
-  monoespaçada. Mesmas definições do painel do `convoy_viz`; a recebida do E1 é o trilho refeito
-  (`ftl_viz.replay.TrailReplay`, mesmo amostrador e filtro do `trail_publisher`). Enquanto o
-  trator ainda está atrás do começo da recebida (na partida), `ideal>receb` e `receb>exec` ficam
-  em branco e não entram no RMS.
+  direita), com o zoom ajustado ao comboio: o caminho da pickup em preto, o de cada trator na cor
+  dele e as caixas sobre o corpo; mesmas cores do RViz.
+- **(C) Desvio de cada trator em relação ao caminho da pickup**, em cm (+ à esquerda), ao longo
+  dele (eixo x no `s` da rota, curvas sombreadas), cada um até onde está agora. Enquanto o trator
+  ainda está atrás do começo do caminho da pickup (na partida), não há desvio.
+- **Tabela**: por trator, o desvio agora (com sinal), o RMS e o máximo desde o início, em m, em
+  fonte monoespaçada.
 - Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
 
 **Ao vivo:** a mesma visão numa janela, ao lado do Gazebo, numa simulação aberta com o
@@ -724,8 +724,8 @@ docker/run.sh --name sim-gui bash -lc \
   "VIEW=layout /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
 ```
 
-O `layout_live` (`ros2 run ftl_viz layout_live --ros-args -p follower:=trail -p
-use_sim_time:=true`) monta a cena mensagem a mensagem (`ftl_viz.live.LiveScene`, os mesmos
-dados do `layout_video`; no E1 a recebida é o trilho publicado) e redesenha a `rate` Hz (padrão
-2). As escalas de C1 e C2 só crescem. O desenho custa CPU e deixa a simulação mais lenta: é para
+O `layout_live` (`ros2 run ftl_viz layout_live --ros-args -p use_sim_time:=true`) monta a cena
+pose a pose (`ftl_viz.live.LiveScene`: o caminho da pickup cresce e o desvio de cada trator é
+medido quando a pose dele chega, o mesmo resultado do `layout_video`) e redesenha a `rate` Hz
+(padrão 2). A escala de (C) só cresce. O desenho custa CPU e deixa a simulação mais lenta: é para
 assistir, nunca durante uma campanha; o vídeo para mostrar continua sendo o do bag.

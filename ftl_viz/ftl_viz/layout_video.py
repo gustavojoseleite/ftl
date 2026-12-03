@@ -5,9 +5,9 @@ Monta o vídeo do comboio de uma execução já terminada, só a partir do bag.
         [--curves 0,1] [--target tractor_3]
 
 Para cada curva, junta o quadro do Gazebo (``curve_<n>.mp4`` do ``gazebo-replay-video.py``,
-recortado numa faixa central de ``GAZEBO_ASPECT`` de largura por altura,
-com o instante simulado do começo e do fim no ``curve_<n>.yaml``) e o desenho do ``layout``
-(vista de cima, erro lateral ao longo da rota e tabela) do mesmo instante, e grava
+recortado numa faixa central de ``GAZEBO_ASPECT`` de largura por altura, com o instante simulado
+do começo e do fim no ``curve_<n>.yaml``) e o desenho do ``layout`` (vista de cima, desvio de
+cada trator em relação ao caminho da pickup e tabela) do mesmo instante, e grava
 ``layout_<n>.mp4``; no fim, ``layout.mp4`` com as curvas em sequência. Sem ``--gazebo``, o vídeo
 é só o desenho, no trecho de cada curva tirado do bag. Nada disto roda ao lado da simulação.
 """
@@ -27,7 +27,7 @@ def _ffmpeg():
 
 def load_scene(run, target, step=0.2):
     """
-    Lê o bag de uma execução e monta a ``layout.Scene``.
+    Lê a pose real de cada veículo no bag de uma execução e monta a ``layout.Scene``.
 
     Args:
         run: A pasta da execução, com ``config.yaml`` e ``bag/``.
@@ -42,16 +42,12 @@ def load_scene(run, target, step=0.2):
     run = Path(run)
     config = yaml.safe_load((run / 'config.yaml').read_text())
     convoy = config['convoy']
-    follower = config.get('ftl', {}).get('follower', 'pure_pursuit')
     names = layers.vehicles(convoy['leader'], convoy['followers'])
-    topics = [f'/ground_truth/{v}/pose' for v in names] + [f'/{v}/ftl/state' for v in names]
-    samples = bag.read(run, topics)
+    samples = bag.read(run, [f'/ground_truth/{v}/pose' for v in names])
     real = {v: replay.Track.from_samples(samples.get(f'/ground_truth/{v}/pose', []), step)
             for v in names}
-    estimates = {v: replay.Track.from_samples(samples.get(f'/{v}/ftl/state', []), step=0.0)
-                 for v in names}
     route = load_route(Path(config['world']).stem)
-    scene = layout.Scene.build(route, names, follower, real, estimates, target)
+    scene = layout.Scene.build(route, names, real, target)
     return scene, route, real[names[0]]
 
 

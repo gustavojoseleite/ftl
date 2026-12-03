@@ -1,19 +1,20 @@
 """
-O quadro do vídeo do comboio montado depois, a partir do bag, com matplotlib.
+O quadro do layout do comboio, com matplotlib: o erro de cada trator em relação à pickup.
 
-Cada quadro tem, à direita do Gazebo (que vem do replay e é juntado por ``compose``):
+A pickup gera a rota; a referência é o caminho que ela executou (``replay.Reference``). Cada
+quadro tem, à direita do Gazebo (juntado por ``compose``):
 
 - **(B)** a vista de cima do comboio inteiro, girada para que a corda do último trator ao líder
   fique na horizontal, com o líder à direita, e com o zoom ajustado ao comboio (suavizado entre
-  quadros): a caixa de cada veículo sobre o corpo, a executada de cada um na cor dele e a enviada
-  pela pickup, preta, tracejada e fina, por baixo;
-- **(C1)** ``ideal>receb``: o desvio lateral, em cm, da enviada pela pickup e da executada da
-  pickup, ao longo da rota "esticada" (eixo x em ``s``);
-- **(C2)** ``ideal>exec``: o desvio lateral da executada de cada trator, cada um até onde está
-  agora, marcado com um ponto;
-- a tabela do erro decomposto (agora e RMS desde o início), em fonte monoespaçada.
+  quadros): o caminho da pickup em preto, o de cada trator na cor dele e a caixa de cada veículo
+  sobre o corpo;
+- **(C)** o desvio lateral de cada trator em relação ao caminho da pickup, em cm (+ à esquerda),
+  ao longo dele (eixo x no ``s`` da rota, com as curvas sombreadas), cada um até onde está agora,
+  marcado com um ponto;
+- a tabela do desvio de cada trator: agora, RMS e máximo desde o início, em m.
 
-As cores e os tamanhos são os do ``ftl_viz.layers``, os mesmos do RViz.
+Serve ao vídeo do bag (``Scene``, ``layout_video``) e à janela ao vivo (``live.LiveScene``,
+``layout_live``). As cores e os tamanhos são os do ``ftl_viz.layers``, os mesmos do RViz.
 """
 
 import math
@@ -27,8 +28,9 @@ import numpy as np
 VIEW = 50.0  # largura mínima da vista de cima, em m
 MARGIN = 7.0  # folga em volta do comboio na vista de cima, em m
 SMOOTH = 0.15  # peso do quadro novo no zoom da vista de cima (média exponencial)
-BEHIND, AHEAD = 150.0, 15.0  # janela de (C) atrás e à frente do líder, em m
-MIN_SCALE = 0.2  # meia altura mínima dos eixos de (C), em m
+BEHIND, AHEAD = 20.0, 10.0  # folga de (C) atrás do último trator e à frente da pickup, em m
+MIN_WIDTH = 120.0  # largura mínima da janela de (C), em m
+MIN_SCALE = 0.2  # meia altura mínima do eixo de (C), em m
 TRAIL_POINTS = 2000  # pontos finais de cada linha desenhados na vista de cima
 SHORT = {'pickup': 'P'}
 
@@ -37,28 +39,22 @@ def _short(vehicle):
     return SHORT.get(vehicle, f'T{vehicle.rsplit("_", 1)[-1]}')
 
 
-def _cell(value):
-    return '   -  ' if value is None else f'{value:6.2f}'
-
-
 def table_text(rows):
     """
-    Monta a tabela do erro decomposto, em ASCII e com colunas fixas.
+    Monta a tabela do desvio de cada trator, em ASCII e com colunas fixas.
 
     Args:
-        rows: ``[(trator, (ir, re, ie), (rms_ir, rms_re, rms_ie))]``, em m; ``None`` vira ``-``.
+        rows: ``[(trator, (agora, rms, máximo))]``, em m; ``None`` vira ``-``.
 
     Returns:
         O texto, uma linha por trator, começando por ``T<n>``.
     """
-    lines = ['erro (m)   agora                    RMS desde o inicio',
-             '      ideal>  receb>  ideal>  |  ideal>  receb>  ideal>',
-             '      receb   exec    exec    |  receb   exec    exec']
-    for tractor, now, rms in rows:
-        now = now or (None, None, None)
-        rms = rms or (None, None, None)
-        cells = '  '.join(_cell(v) for v in now) + '  |' + '  '.join(_cell(v) for v in rms)
-        lines.append(f'{_short(tractor):<4}' + cells)
+    lines = ['desvio em relacao a pickup (m)', '       agora     RMS     max']
+    for tractor, values in rows:
+        now, rms, top = values or (None, None, None)
+        cells = ['    -   ' if now is None else f'{now:+8.2f}']
+        cells += ['    -   ' if v is None else f'{v:8.2f}' for v in (rms, top)]
+        lines.append(f'{_short(tractor):<4}' + ''.join(cells))
     return '\n'.join(lines)
 
 
@@ -92,22 +88,29 @@ def compose(left, right):
     return both
 
 
+def scale_of(deviations):
+    """Meia altura do eixo de (C), em cm: o percentil 99,5 dos desvios, com folga."""
+    values = [np.abs(d.data()[:, 2]) for d in deviations if len(d.rows)]
+    values = np.concatenate(values) if values else np.zeros(1)
+    values = values[np.isfinite(values)]
+    top = float(np.percentile(values, 99.5)) if len(values) else 0.0
+    return 100.0 * max(MIN_SCALE, 1.15 * top)
+
+
 class Scene:
-    """Tudo o que o vídeo de uma execução desenha, calculado uma vez."""
+    """Tudo o que o vídeo de uma execução desenha, calculado uma vez a partir das poses."""
 
     @classmethod
-    def build(cls, route, names, follower, real, estimates, target='tractor_3', trail=None):
+    def build(cls, route, names, real, target='tractor_3', step=0.25):
         """
         Calcula a cena de uma execução.
 
         Args:
-            route: A ``Route`` da execução.
+            route: A ``Route`` do mundo, para as curvas sombreadas.
             names: Os veículos, do líder ao último trator.
-            follower: ``trail`` (E1) ou ``pure_pursuit`` (B0).
             real: ``{veículo: Track}`` reais, na base.
-            estimates: ``{veículo: Track}`` estimadas, na base.
             target: O veículo que a câmera do Gazebo segue; a vista de cima mostra o comboio.
-            trail: O ``TrailReplay`` do E1, se já houver um.
+            step: Distância andada, em m, entre duas amostras do desvio.
 
         Returns:
             A ``Scene``.
@@ -117,25 +120,23 @@ class Scene:
         scene.route, scene.names, scene.target = route, list(names), target
         scene.real = {v: real[v] for v in names if v in real}
         scene.antenna = {v: t.antenna(v) for v, t in scene.real.items()}
-        leader = names[0]
-        scene.sent = estimates[leader].antenna(leader) if leader in estimates else None
-        scene.lateral = {v: replay.lateral(route, t) for v, t in scene.antenna.items()}
-        scene.sent_lateral = (replay.lateral(route, scene.sent) if scene.sent is not None
-                              else np.zeros((0, 3)))
-        scene.series = replay.error_series(route, names, real, estimates, follower, trail)
+        leader = scene.antenna.get(names[0])
+        scene.reference = replay.Reference()
+        if leader is not None:
+            for t, x, y in zip(leader.t, leader.x, leader.y):
+                scene.reference.add(float(x), float(y), float(t))
+        scene.offset = (route.project(*scene.reference.points[0])[0]
+                        if scene.reference.points else 0.0)
+        scene.deviation = {}
+        for v in names[1:]:
+            scene.deviation[v] = replay.Deviation(step)
+            track = scene.antenna.get(v)
+            if track is not None:
+                for t, x, y in zip(track.t, track.x, track.y):
+                    scene.deviation[v].add(float(t), float(x), float(y), scene.reference)
         scene.curves = [p for p in segments(route) if p.kind == 'curve']
-        scene.scale_sent = _scale([scene.sent_lateral, scene.lateral.get(leader)])
-        scene.scale_exec = _scale([scene.lateral[v] for v in names[1:] if v in scene.lateral])
+        scene.scale = scale_of(scene.deviation.values())
         return scene
-
-
-def _scale(arrays):
-    """Meia altura dos eixos, em cm: o percentil 99,5 dos desvios, com folga."""
-    values = [np.abs(a[:, 2]) for a in arrays if a is not None and len(a)]
-    values = np.concatenate(values) if values else np.zeros(1)
-    values = values[np.isfinite(values)]
-    top = float(np.percentile(values, 99.5)) if len(values) else 0.0
-    return 100.0 * max(MIN_SCALE, 1.15 * top)
 
 
 def _upto(data, t):
@@ -144,7 +145,7 @@ def _upto(data, t):
 
 
 class Renderer:
-    """Desenha os quadros de uma ``Scene``, reaproveitando a figura entre eles."""
+    """Desenha os quadros de uma cena, reaproveitando a figura entre eles."""
 
     def __init__(self, scene, width=1376, height=1080, figure=None):
         """
@@ -164,20 +165,19 @@ class Renderer:
             FigureCanvasAgg(figure)
         self.figure = figure
         self.canvas = figure.canvas
-        grid = self.figure.add_gridspec(3, 2, width_ratios=[2.0, 1], height_ratios=[1.3, 0.7, 1.0],
+        grid = self.figure.add_gridspec(2, 2, width_ratios=[2.3, 1], height_ratios=[1.1, 1.3],
                                         left=0.06, right=0.99, top=0.96, bottom=0.07,
-                                        hspace=0.32, wspace=0.04)
+                                        hspace=0.22, wspace=0.04)
         self.top = self.figure.add_subplot(grid[0, :])
-        self.c1 = self.figure.add_subplot(grid[1, 0])
-        self.c2 = self.figure.add_subplot(grid[2, 0], sharex=self.c1)
-        side = self.figure.add_subplot(grid[1:, 1])
+        self.strip = self.figure.add_subplot(grid[1, 0])
+        side = self.figure.add_subplot(grid[1, 1])
         side.axis('off')
         self.half = None  # meia largura atual da vista de cima, em m
-        self.table = side.text(0.0, 1.0, '', va='top', ha='left', family='monospace',
-                               fontsize=7.5, transform=side.transAxes,
+        self.table = side.text(0.02, 0.98, '', va='top', ha='left', family='monospace',
+                               fontsize=10, transform=side.transAxes,
                                bbox={'boxstyle': 'round', 'fc': '#fafafa', 'ec': '#999999'})
         self._top()
-        self._strips()
+        self._strip()
 
     def _top(self):
         ax, scene = self.top, self.scene
@@ -185,56 +185,42 @@ class Renderer:
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_facecolor('#f4f4f2')
-        ax.set_title('(B) vista de cima: executada (cor do veiculo) e enviada pela pickup '
-                     '(tracejada)', loc='left', fontsize=10)
-        self.sent_line = None
-        if scene.sent is not None:
-            self.sent_line, = ax.plot([], [], '--', color=layers.SENT, lw=1.0, zorder=2)
-        self.real_lines, self.boxes, self.labels = {}, {}, {}
-        for v in scene.antenna:
+        ax.set_title('(B) vista de cima: caminho da pickup (preto) e de cada trator (na cor dele)',
+                     loc='left', fontsize=10)
+        self.lines, self.boxes, self.labels = {}, {}, {}
+        leader = scene.names[0]
+        for v in scene.names:
             color = layers.color_of(v)
-            self.real_lines[v], = ax.plot([], [], color=color, lw=1.8, zorder=3)
+            line = layers.SENT if v == leader else color
+            width, z = (1.6, 2) if v == leader else (1.8, 3)
+            self.lines[v], = ax.plot([], [], color=line, lw=width, zorder=z)
             self.boxes[v] = Polygon(np.zeros((4, 2)), closed=True, fc=color, ec='none',
                                     alpha=0.85, zorder=4)
             ax.add_patch(self.boxes[v])
             self.labels[v] = ax.text(0, 0, _short(v), ha='center', va='center', fontsize=8,
                                      color='white', weight='bold', zorder=5)
 
-    def _strips(self):
-        scene = self.scene
-        for ax, scale in ((self.c1, scene.scale_sent), (self.c2, scene.scale_exec)):
-            ax.axhline(0.0, color='black', lw=0.8)
-            ax.grid(alpha=0.3)
-            ax.set_ylim(-scale, scale)
-            ax.set_ylabel('cm', fontsize=9)
-            ax.tick_params(labelsize=8)
-            for curve in scene.curves:
-                ax.axvspan(curve.s0, curve.s1, color='#f2e6c9', zorder=0)
-                if ax is self.c1:
-                    ax.text((curve.s0 + curve.s1) / 2, 0.95, f'curva {curve.index}',
-                            transform=ax.get_xaxis_transform(), ha='center', va='top',
-                            fontsize=8, color='#8a6d1f', clip_on=True)
-        self.c1.set_title('(C1) ideal>receb: desvio lateral do que a pickup envia', loc='left',
-                          fontsize=10)
-        self.c2.set_title('(C2) ideal>exec: desvio lateral do que cada trator executa',
-                          loc='left', fontsize=10)
-        self.c1.tick_params(labelbottom=False)
-        self.c2.set_xlabel('s ao longo da rota (m)', fontsize=9)
-        leader = scene.names[0]
-        self.sent_strip, = self.c1.plot([], [], '--', color=layers.SENT, lw=1.6,
-                                        label='enviada pela pickup')
-        self.leader_strip, = self.c1.plot([], [], color=layers.color_of(leader), lw=1.4,
-                                          label='pickup executada')
-        self.c1.legend(loc='lower left', fontsize=7.5, ncol=2, framealpha=0.85)
-        self.strips, self.dots = {}, {}
+    def _strip(self):
+        ax, scene = self.strip, self.scene
+        ax.axhline(0.0, color=layers.SENT, lw=1.2, label='caminho da pickup')
+        ax.grid(alpha=0.3)
+        ax.tick_params(labelsize=8)
+        for curve in scene.curves:
+            ax.axvspan(curve.s0, curve.s1, color='#f2e6c9', zorder=0)
+            ax.text((curve.s0 + curve.s1) / 2, 0.97, f'curva {curve.index}',
+                    transform=ax.get_xaxis_transform(), ha='center', va='top', fontsize=8,
+                    color='#8a6d1f', clip_on=True)
+        ax.set_title('(C) desvio lateral de cada trator em relacao ao caminho da pickup',
+                     loc='left', fontsize=10)
+        ax.set_ylabel('cm (+ a esquerda da pickup)', fontsize=9)
+        ax.set_xlabel('s ao longo da rota (m)', fontsize=9)
+        self.curves, self.dots = {}, {}
         for v in scene.names[1:]:
-            if v in scene.lateral:
-                color = layers.color_of(v)
-                self.strips[v], = self.c2.plot([], [], color=color, lw=1.6, label=_short(v))
-                self.dots[v], = self.c2.plot([], [], 'o', color=color, ms=5)
-        self.c2.legend(loc='lower left', fontsize=7.5, ncol=len(self.strips), framealpha=0.85)
-        self.now_lines = [ax.axvline(0.0, color='#555555', lw=0.8, ls=':') for ax in
-                          (self.c1, self.c2)]
+            color = layers.color_of(v)
+            self.curves[v], = ax.plot([], [], color=color, lw=1.8, label=_short(v))
+            self.dots[v], = ax.plot([], [], 'o', color=color, ms=6)
+        ax.legend(loc='lower left', fontsize=8, ncol=len(scene.names), framealpha=0.85)
+        self.now_line = ax.axvline(0.0, color='#555555', lw=0.8, ls=':')
 
     def _positions(self, t):
         """Dá ``{veículo: (x, y)}`` da base de cada veículo que já tem pose em ``t``."""
@@ -266,10 +252,13 @@ class Renderer:
             dx, dy = np.asarray(xs) - cx, np.asarray(ys) - cy
             return c * dx - s * dy, s * dx + c * dy
 
-        for v, track in scene.antenna.items():
+        for v in scene.names:
+            track = scene.antenna.get(v)
+            if track is None:
+                continue
             k = track.index(t) + 1
             first = max(0, k - TRAIL_POINTS)
-            self.real_lines[v].set_data(*local(track.x[first:k], track.y[first:k]))
+            self.lines[v].set_data(*local(track.x[first:k], track.y[first:k]))
             if k <= 0:
                 self.boxes[v].set_visible(False)
                 self.labels[v].set_visible(False)
@@ -288,10 +277,6 @@ class Renderer:
             lx, ly = local([bx], [by])
             self.labels[v].set_position((float(lx[0]), float(ly[0])))
             self.labels[v].set_visible(True)
-        if self.sent_line is not None:
-            k = scene.sent.index(t) + 1
-            first = max(0, k - TRAIL_POINTS)
-            self.sent_line.set_data(*local(scene.sent.x[first:k], scene.sent.y[first:k]))
         # A proporção vem da célula do layout, não da caixa já desenhada (que o aspecto igual
         # pode ter encolhido).
         cell = self.top.get_position(original=True)
@@ -308,46 +293,31 @@ class Renderer:
         self.top.set_xlim(-self.half, self.half)
         self.top.set_ylim(-self.half * aspect, self.half * aspect)
 
-    def _update_strips(self, t):
+    def _update_strip(self, t):
         scene = self.scene
-        leader = scene.names[0]
-        sent = _upto(scene.sent_lateral, t)
-        self.sent_strip.set_data(sent[:, 1], 100 * sent[:, 2])
-        lead = _upto(scene.lateral.get(leader, np.zeros((0, 3))), t)
-        self.leader_strip.set_data(lead[:, 1], 100 * lead[:, 2])
-        for v, line in self.strips.items():
-            data = _upto(scene.lateral[v], t)
-            line.set_data(data[:, 1], 100 * data[:, 2])
-            finite = data[np.isfinite(data[:, 1])]
-            self.dots[v].set_data(finite[-1:, 1], 100 * finite[-1:, 2])
-        # As escalas da cena ao vivo crescem; a do bag não muda.
-        self.c1.set_ylim(-scene.scale_sent, scene.scale_sent)
-        self.c2.set_ylim(-scene.scale_exec, scene.scale_exec)
-        lead_s = lead[np.isfinite(lead[:, 1]), 1]
-        now = float(lead_s[-1]) if len(lead_s) else 0.0
-        # A janela vai até o último trator já na rota (no E1 o comboio parte esticado).
-        first = now - BEHIND
-        for v in self.strips:
-            data = _upto(scene.lateral[v], t)
-            s = data[np.isfinite(data[:, 1]), 1]
-            if len(s) and now - 4 * BEHIND < s[-1] < first + AHEAD:
-                first = min(first, float(s[-1]) - AHEAD)
-        self.c1.set_xlim(first, now + AHEAD)
-        for line in self.now_lines:
-            line.set_xdata([now, now])
+        self.strip.set_ylim(-scene.scale, scene.scale)  # ao vivo a escala cresce
+        lead = scene.reference.s_at(t)
+        lead = scene.offset + (lead if lead is not None else 0.0)
+        first = lead - MIN_WIDTH + AHEAD
+        for v, line in self.curves.items():
+            data = _upto(scene.deviation[v].data(), t)
+            x = scene.offset + data[:, 1]
+            line.set_data(x, 100 * data[:, 2])
+            finite = np.isfinite(data[:, 2])
+            self.dots[v].set_data(x[finite][-1:], 100 * data[finite, 2][-1:])
+            if finite.any():
+                first = min(first, float(x[finite][-1]) - BEHIND)
+        self.strip.set_xlim(first, lead + AHEAD)
+        self.now_line.set_xdata([lead, lead])
 
     def _update_table(self, t):
-        rows = []
-        for tractor in self.scene.names[1:]:
-            series = self.scene.series.get(tractor)
-            now, rms = series.at(t) if series is not None else (None, None)
-            rows.append((tractor, now, rms))
+        rows = [(v, self.scene.deviation[v].at(t)) for v in self.scene.names[1:]]
         self.table.set_text(table_text(rows))
 
     def frame(self, t):
         """Desenha o quadro do instante simulado ``t`` e o devolve em RGB ``uint8``."""
         self._update_top(t)
-        self._update_strips(t)
+        self._update_strip(t)
         self._update_table(t)
         self.canvas.draw()
         return np.asarray(self.canvas.buffer_rgba())[..., :3].copy()

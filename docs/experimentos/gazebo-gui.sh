@@ -10,8 +10,8 @@
 # semente 1 (padrão), alvo da câmera tractor_3 (padrão; `none` deixa a câmera livre).
 # VIEW escolhe as janelas: gazebo (padrão), rviz (o Gazebo sem janela e o RViz do ftl_viz, com a
 # trajetória enviada pela pickup e a executada de cada veículo), ambos (Gazebo e RViz) ou layout
-# (Gazebo e a janela do layout ao vivo: vista de cima, desvio lateral ao longo da rota e tabela
-# do erro, o mesmo desenho do layout_video); por exemplo
+# (Gazebo e a janela do layout ao vivo: vista de cima, desvio de cada trator em relação ao
+# caminho da pickup e tabela, o mesmo desenho do layout_video); por exemplo
 #   docker/run.sh --name sim-gui bash -lc "VIEW=ambos /workspace/src/ftl/docs/experimentos/\
 #     gazebo-gui.sh e1 90 c0"
 # VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="route:=true" (desenha também a
@@ -42,8 +42,8 @@ until gz model --list 2>/dev/null | grep -q tractor_4; do sleep 2; done
 sleep 5
 if [[ $view == layout ]]; then
   # A janela do layout ao vivo (ros2 run ftl_viz layout_live), ligada a esta simulação.
-  ros2 run ftl_viz layout_live --ros-args -p follower:=$follower \
-    -p world:=citrus_farm_${world} -p use_sim_time:=true > "$out/layout_live.log" 2>&1 &
+  ros2 run ftl_viz layout_live --ros-args -p world:=citrus_farm_${world} \
+    -p use_sim_time:=true > "$out/layout_live.log" 2>&1 &
 elif [[ $view != gazebo ]]; then
   # O RViz do ftl_viz, ligado a esta simulação (live:=true); a câmera dele segue o alvo.
   viz_target=$target; [[ $viz_target == none ]] && viz_target=tractor_3
