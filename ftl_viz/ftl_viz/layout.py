@@ -146,11 +146,24 @@ def _upto(data, t):
 class Renderer:
     """Desenha os quadros de uma ``Scene``, reaproveitando a figura entre eles."""
 
-    def __init__(self, scene, width=1376, height=1080):
-        """Monta a figura e os artistas; ``frame`` só atualiza os dados."""
+    def __init__(self, scene, width=1376, height=1080, figure=None):
+        """
+        Monta a figura e os artistas; ``frame`` só atualiza os dados.
+
+        Args:
+            scene: A ``Scene`` (do bag) ou a ``live.LiveScene`` (ao vivo).
+            width: Largura da figura nova, em pixels.
+            height: Altura da figura nova, em pixels.
+            figure: Uma figura já aberta (a janela do ``layout_live``); sem ela, uma nova, sem
+                janela.
+        """
         self.scene = scene
-        self.figure = Figure(figsize=(width / 100, height / 100), dpi=100, facecolor='white')
-        self.canvas = FigureCanvasAgg(self.figure)
+        if figure is None:
+            figure = Figure(figsize=(width / 100, height / 100), dpi=100, facecolor='white')
+        if not hasattr(figure.canvas, 'buffer_rgba'):  # figura sem janela: desenha no Agg
+            FigureCanvasAgg(figure)
+        self.figure = figure
+        self.canvas = figure.canvas
         grid = self.figure.add_gridspec(3, 2, width_ratios=[2.0, 1], height_ratios=[1.3, 0.7, 1.0],
                                         left=0.06, right=0.99, top=0.96, bottom=0.07,
                                         hspace=0.32, wspace=0.04)
@@ -168,7 +181,7 @@ class Renderer:
 
     def _top(self):
         ax, scene = self.top, self.scene
-        ax.set_aspect('equal')
+        ax.set_aspect('equal', adjustable='datalim')  # a caixa fica; os limites se ajustam
         ax.set_xticks([])
         ax.set_yticks([])
         ax.set_facecolor('#f4f4f2')
@@ -198,8 +211,9 @@ class Renderer:
             for curve in scene.curves:
                 ax.axvspan(curve.s0, curve.s1, color='#f2e6c9', zorder=0)
                 if ax is self.c1:
-                    ax.text((curve.s0 + curve.s1) / 2, 0.9 * scale, f'curva {curve.index}',
-                            ha='center', va='top', fontsize=8, color='#8a6d1f', clip_on=True)
+                    ax.text((curve.s0 + curve.s1) / 2, 0.95, f'curva {curve.index}',
+                            transform=ax.get_xaxis_transform(), ha='center', va='top',
+                            fontsize=8, color='#8a6d1f', clip_on=True)
         self.c1.set_title('(C1) ideal>receb: desvio lateral do que a pickup envia', loc='left',
                           fontsize=10)
         self.c2.set_title('(C2) ideal>exec: desvio lateral do que cada trator executa',
@@ -278,8 +292,11 @@ class Renderer:
             k = scene.sent.index(t) + 1
             first = max(0, k - TRAIL_POINTS)
             self.sent_line.set_data(*local(scene.sent.x[first:k], scene.sent.y[first:k]))
-        bbox = self.top.get_window_extent()
-        aspect = bbox.height / max(bbox.width, 1.0)
+        # A proporção vem da célula do layout, não da caixa já desenhada (que o aspecto igual
+        # pode ter encolhido).
+        cell = self.top.get_position(original=True)
+        width, height = self.figure.get_size_inches()
+        aspect = (cell.height * height) / max(cell.width * width, 1e-6)
         where = self._positions(t)
         if where:
             xs, ys = local([p[0] for p in where.values()], [p[1] for p in where.values()])
@@ -303,6 +320,9 @@ class Renderer:
             line.set_data(data[:, 1], 100 * data[:, 2])
             finite = data[np.isfinite(data[:, 1])]
             self.dots[v].set_data(finite[-1:, 1], 100 * finite[-1:, 2])
+        # As escalas da cena ao vivo crescem; a do bag não muda.
+        self.c1.set_ylim(-scene.scale_sent, scene.scale_sent)
+        self.c2.set_ylim(-scene.scale_exec, scene.scale_exec)
         lead_s = lead[np.isfinite(lead[:, 1]), 1]
         now = float(lead_s[-1]) if len(lead_s) else 0.0
         # A janela vai até o último trator já na rota (no E1 o comboio parte esticado).
@@ -310,7 +330,7 @@ class Renderer:
         for v in self.strips:
             data = _upto(scene.lateral[v], t)
             s = data[np.isfinite(data[:, 1]), 1]
-            if len(s) and now - 2 * BEHIND < s[-1] < first + AHEAD:
+            if len(s) and now - 4 * BEHIND < s[-1] < first + AHEAD:
                 first = min(first, float(s[-1]) - AHEAD)
         self.c1.set_xlim(first, now + AHEAD)
         for line in self.now_lines:

@@ -715,3 +715,17 @@ ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tm
   trator ainda está atrás do começo da recebida (na partida), `ideal>receb` e `receb>exec` ficam
   em branco e não entram no RMS.
 - Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
+
+**Ao vivo:** a mesma visão numa janela, ao lado do Gazebo, numa simulação aberta com o
+`gazebo-gui.sh`:
+
+```bash
+docker/run.sh --name sim-gui bash -lc \
+  "VIEW=layout /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
+```
+
+O `layout_live` (`ros2 run ftl_viz layout_live --ros-args -p follower:=trail -p
+use_sim_time:=true`) monta a cena mensagem a mensagem (`ftl_viz.live.LiveScene`, os mesmos
+dados do `layout_video`; no E1 a recebida é o trilho publicado) e redesenha a `rate` Hz (padrão
+2). As escalas de C1 e C2 só crescem. O desenho custa CPU e deixa a simulação mais lenta: é para
+assistir, nunca durante uma campanha; o vídeo para mostrar continua sendo o do bag.
