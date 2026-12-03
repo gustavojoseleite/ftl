@@ -190,8 +190,9 @@ Opções: `--curves 0,1`, `--target tractor_3` e `--height 45`. Saída:
 `gazebo/curve_<n>.{mp4,yaml}`, `layout_<n>.mp4` e `layout.mp4`.
 
 Para assistir ao vivo com a mesma visão, `VIEW=layout` no `gazebo-gui.sh` roda o Gazebo sem
-janela e abre só a janela do `layout_live` (README, seção `ftl_viz`); ela pesa menos no RTF que o
-cliente gráfico do Gazebo, mas pesa.
+janela e abre o RViz com o `layout_rviz` (README, seção `ftl_viz`): fluido, e o RTF fica em 0,79
+contra 0,82 sem nada aberto. `VIEW=layout-mpl` abre a janela matplotlib do `layout_live`, que
+trava (4–5 quadros por segundo) e deixa o RTF em 0,74.
 
 ### Vídeo com o OBS
 
