@@ -671,7 +671,9 @@ docker/run.sh --name sim-gui bash -lc \
     - `ideal>exec`: da executada à rota ideal, o total.
 
     A recebida é a do próprio trator (E1: o trilho; B0: a estimada do veículo da frente), levada
-    à antena dele. O texto é só ASCII, porque a fonte do RViz não tem `×`;
+    à antena dele. Enquanto o trator ainda está atrás do começo da recebida (na partida),
+    `ideal>receb` e `receb>exec` ficam em branco e não entram no RMS; antes, a distância até a
+    ponta entrava e inflava o RMS de `receb>exec` (~1 m nos vídeos de 02/12). O texto é só ASCII, porque a fonte do RViz não tem `×`;
   - `route`: a rota ideal, só com `route:=true` (no `gazebo-gui.sh`, `VIZ_ARGS="route:=true"`);
     `estimate/<veículo>`: a estimada, só com `estimate:=true`.
   - As recebidas por trator (`received/…`) e a camada ampliada (`offset/…`) das versões

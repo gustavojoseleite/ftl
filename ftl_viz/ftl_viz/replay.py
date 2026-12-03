@@ -195,14 +195,6 @@ def received(tractor, t, follower, names, estimates, trail=None):
     return layers.shift_forward(base, layers.ANTENNA[layers.kind(tractor)])
 
 
-def _before_start(points, x, y):
-    """Diz se ``(x, y)`` fica atrás do primeiro ponto da linha, no rumo dela, ou se não há rumo."""
-    if len(points) < 2:
-        return True
-    (ax, ay), (bx, by) = points[0], points[1]
-    return (x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0.0
-
-
 def decompose(route, received_points, x, y):
     """
     Decompõe o erro do trator com a antena em ``(x, y)``.
@@ -216,7 +208,7 @@ def decompose(route, received_points, x, y):
     """
     ideal_exec = abs(route.project(x, y)[1])
     found = layers.nearest(received_points, x, y)
-    if found is None or _before_start(received_points, x, y):
+    if found is None or layers.before_start(received_points, x, y):
         return None, None, ideal_exec
     return abs(route.project(*found[1])[1]), found[0], ideal_exec
 

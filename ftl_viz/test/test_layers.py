@@ -136,3 +136,12 @@ def test_markers():
     assert pickup.scale.x == pytest.approx(5.33)
     text = layers.text_marker('distance', 0, 'abc', 1.0, 2.0, 'world')
     assert text.type == text.TEXT_VIEW_FACING and text.text == 'abc'
+
+
+def test_before_start():
+    line = [(10.0, 0.0), (11.0, 0.0), (12.0, 0.0)]
+    assert layers.before_start(line, 5.0, 0.3)  # atrás do primeiro ponto
+    assert not layers.before_start(line, 10.5, 0.3)
+    assert not layers.before_start(line, 30.0, 0.3)  # à frente do fim é erro, não partida
+    assert layers.before_start([(10.0, 0.0)], 11.0, 0.0)  # sem rumo
+    assert layers.before_start([], 11.0, 0.0)

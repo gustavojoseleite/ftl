@@ -144,6 +144,20 @@ def dashes(points, length=0.5):
     return result
 
 
+def before_start(points, x, y):
+    """
+    Diz se o trator em ``(x, y)`` ainda não chegou à linha recebida.
+
+    Vale quando a linha tem menos de dois pontos (sem rumo) ou quando ``(x, y)`` fica atrás do
+    primeiro ponto, no rumo do primeiro segmento, como na partida. Aí a distância até a ponta
+    não é erro de seguimento: ``ideal>receb`` e ``receb>exec`` ficam em branco e fora do RMS.
+    """
+    if len(points) < 2:
+        return True
+    (ax, ay), (bx, by) = points[0], points[1]
+    return (x - ax) * (bx - ax) + (y - ay) * (by - ay) < 0.0
+
+
 def nearest(points, x, y):
     """
     O ponto de uma linha mais próximo de ``(x, y)``.

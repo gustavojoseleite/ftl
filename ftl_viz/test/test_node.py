@@ -114,3 +114,25 @@ def test_panel_has_the_three_errors_in_ascii():
     assert all(ord(c) < 128 for c in text), text
     for k in ('ideal>receb', 'receb>exec', 'ideal>exec', 'RMS', 'T1', 'T2'):
         assert k in text, k
+
+
+def test_errors_are_blank_while_the_tractor_is_behind_the_received_line():
+    rclpy.init()
+    try:
+        viz = ConvoyViz(parameter_overrides=[
+            Parameter('leader', value='pickup'), Parameter('followers', value=2),
+            Parameter('follower', value='pure_pursuit'),
+            Parameter('world', value='citrus_farm_90')])
+        viz._load_route()
+        # A pickup (recebida do tractor_1, na B0) anda de y=0 a 10 m; o trator está em y=-15.
+        for k in range(21):
+            viz.est['pickup'].add(-205.0, 0.5 * k)
+        viz.real['tractor_1'].add(-205.0, -15.0)
+        ir, re, ie = viz._errors('tractor_1')
+        assert ir is None and re is None and ie is not None
+        # Depois de passar o começo da recebida, os três voltam.
+        viz.real['tractor_1'].add(-205.0, 5.0)
+        assert all(v is not None for v in viz._errors('tractor_1'))
+        viz.destroy_node()
+    finally:
+        rclpy.try_shutdown()

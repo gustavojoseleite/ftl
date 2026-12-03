@@ -13,6 +13,8 @@ Assina, de cada veículo, a pose real (``/ground_truth/<v>/pose``) e a estimada
 - ``distance``: um painel ao lado do ``target`` (``panel_x``, ``panel_y``), com a legenda e o erro
   decomposto de cada trator, no instante e em RMS desde o início: ``ideal>receb`` (da recebida à
   rota ideal), ``receb>exec`` (da executada à recebida) e ``ideal>exec`` (da executada à rota);
+  enquanto o trator ainda está atrás do começo da recebida (na partida), os dois primeiros ficam
+  em branco e não entram no RMS (``layers.before_start``);
 - ``route``: a rota ideal, só com ``route:=true``;
 - ``estimate/<v>``: a trajetória estimada, só com ``estimate:=true``.
 
@@ -169,9 +171,12 @@ class ConvoyViz(Node):
         if not line:
             return None, None, None
         x, y = line[-1]
-        found = layers.nearest(self._received(tractor), x, y)
-        ideal_received = None if found is None else self._ideal(*found[1])
-        return ideal_received, None if found is None else found[0], self._ideal(x, y)
+        received = self._received(tractor)
+        found = layers.nearest(received, x, y)
+        if found is None or layers.before_start(received, x, y):
+            # Na partida o trator ainda está atrás da recebida: não é erro de seguimento.
+            return None, None, self._ideal(x, y)
+        return self._ideal(*found[1]), found[0], self._ideal(x, y)
 
     def _distance(self, out):
         """O painel com o erro decomposto de cada trator, preso ao ``target``."""
