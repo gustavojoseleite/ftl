@@ -1,19 +1,19 @@
 """
-Abre o RViz com o comboio, a partir de um bag ou de uma simulação que já está rodando.
+Abre o layout no RViz, a partir de um bag ou de uma simulação que já está rodando.
 
-Pelo bag (o ``trail_publisher`` refaz o trilho do E1, que não é gravado)::
+Pelo bag::
 
     ros2 launch ftl_viz viz.launch.py run:=experiments/v3/e1_p90_c0/1 [rate:=1.0] [start:=0]
 
 Ao vivo, no mesmo ``ROS_DOMAIN_ID`` da simulação::
 
-    ros2 launch ftl_viz viz.launch.py live:=true follower:=trail world:=citrus_farm_90
+    ros2 launch ftl_viz viz.launch.py live:=true world:=citrus_farm_90
 
-Outros argumentos: ``estimate`` (false), ``target`` (``tractor_3``), ``rviz`` (true),
-``leader`` (``pickup``) e ``followers`` (4), estes dois só ao vivo, ``route`` (false,
-desenha a rota ideal), ``panel_x`` (0) e ``panel_y`` (13), a posição do painel em relação ao
-``target``. Um ``run`` relativo é procurado a partir de ``/workspace``. A pausa é pelo
-serviço do player:
+Sobe o ``layout_rviz`` (que só lê ``/ground_truth/<v>/pose``) e o RViz com o
+``config/layout.rviz``; com ``run``, também o ``ros2 bag play --clock``. Outros argumentos:
+``rviz`` (true), ``leader`` (``pickup``) e ``followers`` (4), estes dois só ao vivo (pelo bag
+vêm do ``config.yaml``). Um ``run`` relativo é procurado a partir de ``/workspace``. A pausa é
+pelo serviço do player:
 ``ros2 service call /rosbag2_player/toggle_paused rosbag2_interfaces/srv/TogglePaused``.
 """
 
@@ -31,33 +31,21 @@ def _setup(context):
     def arg(name):
         return LaunchConfiguration(name).perform(context)
 
-    estimate, target = arg('estimate').lower() == 'true', arg('target')
     if arg('live').lower() == 'true':
-        plan = live_plan(arg('leader'), int(arg('followers')), arg('world'), arg('follower'),
-                         True, estimate, target)
+        plan = live_plan(arg('leader'), int(arg('followers')), arg('world'))
     else:
-        run = Path(arg('run'))
         if not arg('run'):
             raise ValueError('viz.launch.py: give run:=<run folder> or live:=true')
+        run = Path(arg('run'))
         if not run.is_absolute() and not run.exists():
             run = Path('/workspace') / run
-        default = str(Path(get_package_share_directory('ftl_bringup')) / 'config' / 'ftl.yaml')
-        plan = bag_plan(run, float(arg('rate')), float(arg('start')), estimate, target, default)
-    extra = {'route': arg('route').lower() == 'true', 'panel_x': float(arg('panel_x')),
-             'panel_y': float(arg('panel_y'))}
-    actions = [Node(package='ftl_viz', executable='convoy_viz', name='convoy_viz',
-                    parameters=[plan['params'], extra], output='screen')]
+        plan = bag_plan(run, float(arg('rate')), float(arg('start')))
+    actions = [Node(package='ftl_viz', executable='layout_rviz', name='layout_rviz',
+                    parameters=[plan['params']], output='screen')]
     if plan['bag']:
         actions.append(ExecuteProcess(cmd=plan['bag'], output='screen'))
-    trail = plan['trail_publisher']
-    if trail:
-        actions.append(Node(package='ftl_trajectory', executable='trail_publisher',
-                            name='trail_publisher', namespace=trail['namespace'],
-                            parameters=[trail['params_file'],
-                                        {'use_sim_time': True, 'leader': trail['leader']}],
-                            output='screen'))
     if arg('rviz').lower() == 'true':
-        config = str(Path(get_package_share_directory('ftl_viz')) / 'config' / 'convoy.rviz')
+        config = str(Path(get_package_share_directory('ftl_viz')) / 'config' / 'layout.rviz')
         actions.append(Node(package='rviz2', executable='rviz2', name='rviz2',
                             arguments=['-d', config], parameters=[{'use_sim_time': True}],
                             output='log'))
@@ -66,10 +54,8 @@ def _setup(context):
 
 def generate_launch_description():
     """Declara os argumentos; o resto depende deles e sai do ``launch_plan``."""
-    defaults = {'run': '', 'live': 'false', 'rate': '1.0', 'start': '0.0', 'estimate': 'false',
-                'target': 'tractor_3', 'rviz': 'true', 'leader': 'pickup', 'followers': '4',
-                'world': 'citrus_farm_90', 'follower': 'trail', 'route': 'false',
-                'panel_x': '0.0', 'panel_y': '13.0'}
+    defaults = {'run': '', 'live': 'false', 'rate': '1.0', 'start': '0.0', 'rviz': 'true',
+                'leader': 'pickup', 'followers': '4', 'world': 'citrus_farm_90'}
     return LaunchDescription(
         [DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
         + [OpaqueFunction(function=_setup)])

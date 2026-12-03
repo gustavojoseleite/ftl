@@ -1,9 +1,10 @@
 """
-A GUI ao vivo e o passo a passo do OBS ficam documentados (experimentos-versoes, R3 e R4).
+O caso aberto ao vivo pelo ``gazebo-gui.sh`` (experimentos-versoes, R3; viz-limpeza, R5).
 
 - ``gazebo-gui.sh <caso> <mundo> <condição> [semente] [alvo]`` abre o caso com o cliente
   gráfico, grava em ``experiments/tmp`` e põe a câmera seguindo o alvo;
-- o ``comparativa.md`` tem a seção "Vídeo com o OBS".
+- o passo a passo do OBS saiu do ``comparativa.md`` (viz-limpeza); ``test_docs_viz`` cobre a
+  nota que ficou.
 """
 
 import os
@@ -33,12 +34,3 @@ def test_gui_script_uses_campaign_parameters():
     for k in ('route.cruise_kmh=10.8', 'convoy.followers=4', 'ftl.follower=trail',
               'ftl.follower=pure_pursuit', 'degradation.odometry=field'):
         assert k in text, k
-
-
-def test_comparativa_has_obs_steps():
-    text = (DOCS / 'comparativa.md').read_text()
-    assert '### Vídeo com o OBS' in text
-    obs = text.split('### Vídeo com o OBS', 1)[1]
-    for k in ('obs-studio', 'NVENC', '30 FPS', 'gazebo-gui.sh e1 90 c0', 'Xcomposite',
-              'docker stop sim-gui', 'RTF', 'reprodução'):
-        assert k in obs, k

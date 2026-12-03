@@ -19,15 +19,12 @@ setup(
     maintainer='Gustavo',
     maintainer_email='gujoseleite@gmail.com',
     description=(
-        'Visualização do comboio no RViz, ao vivo e pelo bag, e o vídeo do comboio montado '
-        'depois, a partir do bag, com o erro lateral ao longo da rota.'),
+        'Layout do comboio no RViz, ao vivo e pelo bag: vista de cima, desvio de cada trator '
+        'em relação ao caminho da pickup ao longo da rota e tabela.'),
     license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            'convoy_viz = ftl_viz.node:main',
-            'layout_video = ftl_viz.layout_video:main',
-            'layout_live = ftl_viz.layout_live:main',
             'layout_rviz = ftl_viz.layout_rviz:main',
         ],
     },

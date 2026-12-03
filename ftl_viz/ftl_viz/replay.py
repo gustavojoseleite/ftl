@@ -1,86 +1,20 @@
 """
-Os dados do layout tirados das poses dos veículos, sem ``rclpy``.
+O caminho da pickup e o desvio de cada trator em relação a ele, sem ``rclpy``.
 
 A referência é o caminho que a pickup executou (a pose real dela, na antena GNSS): ela é quem gera
 a rota. Para cada trator, o desvio lateral da antena dele em relação a esse caminho:
 
-- ``Track``: a trajetória de um veículo (do bag ou ao vivo) e a mesma na antena;
 - ``Reference``: o caminho da pickup, com comprimento de arco, que só cresce;
 - ``Deviation``: o desvio de um trator ao longo do caminho, a cada ``step`` m andados, com o RMS e
-  o máximo desde o início;
-- ``curve_window``, ``frame_times``, ``write_sidecar`` e ``read_sidecar``: o trecho de cada curva
-  e o instante de cada quadro do vídeo.
+  o máximo desde o início.
 """
 
 import bisect
 import math
-from pathlib import Path
 
-from ftl_viz import layers
 import numpy as np
-import yaml
 
 WINDOW = 40.0  # meia janela, em m, em volta da projeção anterior em que se busca a próxima
-
-
-def _yaw(q):
-    return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-
-
-class Track:
-    """A trajetória de um veículo: tempo, posição e rumo, em vetores numpy."""
-
-    def __init__(self, t, x, y, yaw):
-        """Guarda os vetores, já em ordem de tempo."""
-        self.t, self.x, self.y, self.yaw = (np.asarray(v, dtype=float) for v in (t, x, y, yaw))
-
-    @classmethod
-    def from_samples(cls, samples, step=0.2):
-        """
-        Monta a trajetória a partir das amostras do bag.
-
-        Args:
-            samples: ``Sample`` do ``ftl_analysis.bag`` com ``PoseStamped`` ou ``Odometry``.
-            step: Distância mínima, em m, de um ponto ao anterior guardado; 0 guarda todos.
-
-        Returns:
-            A ``Track``, em ordem de tempo.
-        """
-        rows = []
-        for sample in sorted(samples, key=lambda s: s.time):
-            pose = sample.message.pose
-            pose = getattr(pose, 'pose', pose)  # Odometry tem pose.pose
-            p = pose.position
-            if not (math.isfinite(p.x) and math.isfinite(p.y)):
-                continue
-            if rows and step > 0.0 and math.hypot(p.x - rows[-1][1], p.y - rows[-1][2]) < step:
-                continue
-            rows.append((sample.time, p.x, p.y, _yaw(pose.orientation)))
-        columns = list(zip(*rows)) if rows else ([], [], [], [])
-        return cls(*columns)
-
-    def __len__(self):
-        """Quantas amostras a trajetória tem."""
-        return len(self.t)
-
-    def until(self, t):
-        """Dá a trajetória até o instante ``t``, inclusive."""
-        k = bisect.bisect_right(self.t.tolist(), t)
-        return Track(self.t[:k], self.x[:k], self.y[:k], self.yaw[:k])
-
-    def index(self, t):
-        """Dá o índice da última amostra até ``t``; -1 antes da primeira."""
-        return int(np.searchsorted(self.t, t, side='right')) - 1
-
-    def antenna(self, vehicle):
-        """Dá a mesma trajetória levada à antena GNSS do veículo (``layers.ANTENNA``)."""
-        d = layers.ANTENNA[layers.kind(vehicle)]
-        return Track(self.t, self.x + d * np.cos(self.yaw), self.y + d * np.sin(self.yaw),
-                     self.yaw)
-
-    def points(self):
-        """Dá a trajetória como ``[(x, y)]``."""
-        return list(zip(self.x.tolist(), self.y.tolist()))
 
 
 class Reference:
@@ -202,53 +136,3 @@ class Deviation:
             return None if math.isnan(v) else float(v)
 
         return value(self.rows[k][2]), value(self.stats[k][0]), value(self.stats[k][1])
-
-
-def curve_window(route, leader, index, before=30.0, tail=60.0):
-    """
-    Dá o trecho de tempo de uma curva, como o ``gazebo-replay-video.py``.
-
-    Args:
-        route: A ``Route``.
-        leader: A ``Track`` real do líder.
-        index: O índice da curva, desde 0.
-        before: Distância do líder à entrada da curva quando o trecho começa, em m.
-        tail: Distância do líder depois da saída quando o trecho acaba, em m.
-
-    Returns:
-        ``(t0, t1)`` em s simulados, ou ``None`` se a execução não chega lá.
-    """
-    from ftl_analysis.segments import segments
-    parts = [p for p in segments(route) if p.kind == 'curve']
-    if index >= len(parts):
-        return None
-    progress = [(t, route.project(float(x), float(y))[0])
-                for t, x, y in zip(leader.t, leader.x, leader.y)]
-
-    def time_at(s):
-        # A janela de 20 m evita um salto da projeção onde a rota passa perto de si mesma.
-        for t, value in progress:
-            if s <= value < s + 20.0:
-                return t
-        return None
-
-    t0, t1 = time_at(parts[index].s0 - before), time_at(parts[index].s1 + tail)
-    return None if t0 is None or t1 is None else (t0, t1)
-
-
-def frame_times(t0, t1, count):
-    """Dá o instante simulado de cada um dos ``count`` quadros de ``t0`` a ``t1``."""
-    if count <= 1:
-        return np.array([t0], dtype=float)
-    return t0 + (t1 - t0) * np.arange(count) / (count - 1)
-
-
-def write_sidecar(path, t0, t1, fps, target):
-    """Grava, ao lado do vídeo de uma curva, o instante simulado do começo e do fim."""
-    Path(path).write_text(yaml.safe_dump({'t0': float(t0), 't1': float(t1), 'fps': int(fps),
-                                          'target': str(target)}, sort_keys=False))
-
-
-def read_sidecar(path):
-    """Lê o que o ``write_sidecar`` gravou."""
-    return yaml.safe_load(Path(path).read_text())

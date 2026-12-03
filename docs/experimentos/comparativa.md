@@ -116,10 +116,9 @@ docker/run.sh --no-gui --name comparativa bash -lc \
   "CAMPAIGN=v4 /workspace/src/ftl/docs/experimentos/comparativa.sh"
 ```
 
-Para ver uma execução no RViz (rota ideal, trajetória recebida e real de cada trator), ao vivo
-ou pelo bag, use o `ftl_viz` (seção do `README.md`). Ele desenha a trajetória enviada pela pickup
-e a executada por cada veículo, na antena, e um painel com o erro decomposto de cada trator
-(ideal>receb, receb>exec, ideal>exec), no instante e em RMS.
+Para ver uma execução no RViz, ao vivo ou pelo bag, use o `ftl_viz` (seção do `README.md`): a
+vista de cima do comboio, o desvio de cada trator em relação ao caminho da pickup ao longo da
+rota e a tabela com o desvio agora, o RMS e o máximo.
 
 Cada campanha é uma versão em `experiments/v<n>/`: `CAMPAIGN` é obrigatório e dá a pasta. O
 resultado do artigo está em `experiments/v2`, e a mesma campanha, refeita após as melhorias de
@@ -158,7 +157,8 @@ medida.
   tempo real da simulação, seja qual for o RTF com que ela rodou.
 - **Câmera, sem faixas:** a câmera segue o `tractor_3` de cima, a 26 m (`--target` e
   `--height`). O Gazebo não desenha faixas no chão: criar os modelos delas a cada segundo
-  congelava o vídeo. A rota ideal e as trajetórias ficam no RViz (`ftl_viz`), que lê o mesmo bag.
+  congelava o vídeo. As trajetórias e o desvio de cada trator ficam no RViz (`ftl_viz`), que lê o
+  mesmo bag.
 - **Limitação:** as rodas não giram nem esterçam, porque só a pose do chassi é reproduzida.
 
 ```bash
@@ -173,65 +173,20 @@ vão ao `.py` (`--curves 0,1`, o padrão, `--target`, `--height`, `--speed`). Ca
 Os vídeos da v3 gerados assim (`experiments/v3/videos/…`) foram apagados em 02/12; o comando
 acima os refaz.
 
-### Vídeo do comboio com o erro (`layout-video.sh`)
+### Assistir ao vivo e gravar a tela
 
-O jeito recomendado de fazer os vídeos. Também roda depois da campanha, só do bag: o replay do
-Gazebo acima à esquerda e, à direita, a vista de cima do comboio, o desvio de cada trator em
-relação ao caminho da pickup (em cm, ao longo da rota) e a tabela com o desvio agora, o RMS e o
-máximo de cada trator (README, seção `ftl_viz`). A pickup gera a rota: a referência é o caminho
-que ela executou.
+Para assistir a um caso, o `gazebo-gui.sh` abre uma execução à parte (não é da campanha e não
+grava bag). `VIEW=rviz` roda o Gazebo sem janela e abre o RViz do `ftl_viz` com a vista de cima,
+o desvio de cada trator em relação ao caminho da pickup e a tabela (README, seção `ftl_viz`): o
+RTF fica em 0,79, contra 0,82 sem nada aberto. `VIEW=ambos` abre também o cliente gráfico do
+Gazebo, e `VIEW=gazebo` (o padrão) só ele.
 
 ```bash
-docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos/\
-layout-video.sh experiments/v3/e1_p90_field/1 experiments/tmp/layout/e1_p90_field"
+docker/run.sh --name sim-gui bash -lc \
+  "VIEW=rviz /workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 field"
 ```
 
-Opções: `--curves 0,1`, `--target tractor_3` e `--height 45`. Saída:
-`gazebo/curve_<n>.{mp4,yaml}`, `layout_<n>.mp4` e `layout.mp4`.
-
-Para assistir ao vivo com a mesma visão, `VIEW=layout` no `gazebo-gui.sh` roda o Gazebo sem
-janela e abre o RViz com o `layout_rviz` (README, seção `ftl_viz`): fluido, e o RTF fica em 0,79
-contra 0,82 sem nada aberto. `VIEW=layout-mpl` abre a janela matplotlib do `layout_live`, que
-trava (4–5 quadros por segundo) e deixa o RTF em 0,74.
-
-### Vídeo com o OBS
-
-> **Não recomendado** (02/12/2026): gravar com o OBS custa 13–20% do RTF e a captura de janela
-> (xcomposite) sai branca no Gazebo. O que foi feito, as armadilhas e a tabela do RTF estão em
-> `obs.md`; use o `layout-video.sh`. O passo a passo abaixo fica como registro.
-
-Para um vídeo ilustrativo, mais liso que o da reprodução, grava-se a tela de uma execução à
-parte, com o cliente gráfico aberto. Ela não é nenhuma execução da campanha e não grava bag. O
-cliente gráfico deixa a simulação mais lenta, mas o comportamento do comboio é o mesmo, porque o
-controle anda no tempo simulado.
-
-1. **Instalar o OBS** (uma vez, no host): `sudo apt install obs-studio`.
-2. **Configurar a gravação** (uma vez), em *Configurações*:
-   - *Saída* → modo *Avançado* → aba *Gravação*: formato `mkv` (não perde o arquivo se o OBS
-     fechar no meio; *Arquivo* → *Remux* converte para `mp4` depois), codificador
-     *NVIDIA NVENC H.264* (a placa de vídeo comprime, sem tirar processador do Gazebo), controle
-     de taxa *CQP*, nível 20.
-   - *Vídeo*: resolução base e de saída 1920×1080, 30 FPS.
-   - *Atalhos*: uma tecla para *Iniciar gravação* e outra para *Parar gravação*.
-3. **Abrir o caso**, na raiz do workspace e sem mais nada pesado rodando:
-   ```bash
-   docker/run.sh --name sim-gui bash -lc \
-     "/workspace/src/ftl/docs/experimentos/gazebo-gui.sh e1 90 c0"
-   ```
-   Argumentos: caso (`b0` ou `e1`), mundo (`90`, `60` ou `30`), condição (`c0` ou `field`),
-   semente (padrão 1) e alvo da câmera (padrão `tractor_3`; `none` deixa a câmera livre). Quando
-   o comboio aparece, o script põe a câmera seguindo o alvo de cima, a 26 m, e escreve
-   `câmera seguindo tractor_3`.
-4. **Capturar a janela**: em *Fontes*, **+** → *Captura de janela (Xcomposite)* → janela
-   *Gazebo Sim*. Botão direito na fonte → *Transformar* → *Ajustar à tela* (Ctrl+F). Para
-   cortar os painéis laterais, *Transformar* → *Editar transformação* → *Corte*.
-5. **Gravar**: o líder leva ~1 min até a primeira curva e a volta ~8 min de tempo simulado
-   (mais em tempo de relógio). Inicie a gravação um pouco antes da curva e pare depois da saída.
-   O vídeo fica na pasta de *Gravação* do OBS (por padrão, `~/Vídeos`).
-6. **Fechar**: `docker stop sim-gui`. Fechar só a janela não para a simulação.
-
-O vídeo anda no ritmo da simulação com a tela aberta, mais devagar que o tempo real: o RTF
-oscila entre ~0,5 e ~0,8. Para chegar perto do tempo real, acelere na edição, por exemplo
-`ffmpeg -i in.mp4 -filter:v "setpts=0.7*PTS" -an out.mp4`; como o RTF não é constante, a
-velocidade fica aproximada. Quando o vídeo precisa ser exatamente a execução medida, no tempo
-real, use a reprodução do bag acima.
+Gravar a tela com o OBS, ao lado da simulação, foi testado em 02/12/2026 e abandonado: custa
+13–20% do RTF (B0, p90 campo: 0,557 sem OBS, 0,456 gravando em x264 e 0,486 em NVENC; E1: 0,643,
+0,511 e 0,554), e a captura de janela (xcomposite) sai branca no Gazebo. Para um vídeo da
+execução medida, use a reprodução do bag acima.

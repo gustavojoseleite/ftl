@@ -1,7 +1,7 @@
 """
 O layout no RViz: quadro do comboio, gráfico, tabela e marcadores (viz-layout-rviz).
 
-R1 a R4 e R7. Usa a cena sintética do ``test_layout`` (rota com uma curva).
+R1 a R4 e R7; viz-limpeza, R1 e R8. Usa a cena sintética do ``synthetic``.
 """
 
 import math
@@ -9,7 +9,7 @@ import math
 from ftl_viz import layers, layout, rviz_layout
 import numpy as np
 import pytest
-from test_layout import _scene
+from synthetic import poses, scene as _scene
 from visualization_msgs.msg import Marker
 
 
@@ -60,7 +60,7 @@ def test_s_ticks_are_round_and_inside():
     assert all(s % step == 0 for s in ticks)
 
 
-def test_strip_window_visible_and_scale_are_shared_with_the_renderer():
+def test_strip_window_visible_and_scale():
     scene = _scene()
     first, last, lead = layout.strip_window(scene, 50.0)
     assert last == pytest.approx(lead + layout.AHEAD)
@@ -68,14 +68,27 @@ def test_strip_window_visible_and_scale_are_shared_with_the_renderer():
     s, cm = layout.visible(scene, 'tractor_1', 50.0, first)
     assert len(s) == len(cm) > 10 and np.all(s >= first - 5.0)
     assert np.nanmedian(cm) == pytest.approx(20.0, abs=2.0)
-    renderer = layout.Renderer(scene, width=960, height=720)
-    renderer.frame(50.0)
-    assert renderer.strip.get_xlim() == pytest.approx((first, last))
     hold = layout.ScaleHold()
-    assert hold.update(30.0, 50.0) == 40 == renderer.yhalf
-    assert hold.update(5.0, 51.0) == 40
+    assert hold.update(30.0, 50.0) == 40
+    assert hold.update(5.0, 51.0) == 40  # ainda não encolhe
     assert hold.update(5.0, 51.0 + layout.SHRINK) == 10
     assert hold.update(60.0, 52.0 + layout.SHRINK) == 75
+
+
+def test_nice_scale_rounds_up_with_margin():
+    assert layout.nice_scale(0.0) == 5
+    assert layout.nice_scale(3.0) == 5
+    assert layout.nice_scale(4.5) == 10  # 1,25 × 4,5 = 5,6
+    assert layout.nice_scale(30.0) == 40
+    assert layout.nice_scale(-55.0) == 75
+    assert layout.nice_scale(1e6) == layout.NICE[-1]
+
+
+def test_matplotlib_is_gone():
+    for name in ('Renderer', 'Scene', 'compose', 'table_text', 'scale_of'):
+        assert not hasattr(layout, name), name
+    with open(layout.__file__) as source:
+        assert 'matplotlib' not in source.read()
 
 
 def test_table_cells_one_text_per_cell_in_the_tractor_color():
@@ -93,10 +106,9 @@ def test_table_cells_one_text_per_cell_in_the_tractor_color():
 def _markers():
     scene = _scene()
     built = rviz_layout.LayoutMarkers(scene)
-    for v, track in scene.real.items():
-        for k in range(0, len(track), 5):
-            if track.t[k] <= 50.0:
-                built.add_pose(v, float(track.x[k]), float(track.y[k]), float(track.yaw[k]))
+    for k, (t, v, x, y, heading) in enumerate(poses()):
+        if t <= 50.0 and k % 5 == 0:
+            built.add_pose(v, x, y, heading)
     return built, built.build(50.0, full=True)
 
 
