@@ -9,7 +9,7 @@ preso à tela:
 - a vista de cima, em ``world``: o caminho da pickup em preto, o de cada trator na cor dele
   (antena, como no ``layout``) e a caixa de cada veículo com o nome;
 - o gráfico, no ``FRAME``, abaixo do comboio (``CHART``), sobre um fundo branco que encobre o
-  que passa por baixo: o desvio de cada trator em cm (+ à esquerda) ao longo de ``s`` da rota,
+  que passa por baixo: o desvio de cada trator em cm (+ à esquerda) ao longo do caminho da pickup,
   com a janela e a escala do ``layout`` (``strip_window``, ``visible``, ``ScaleHold``);
 - a tabela, no ``FRAME``, à direita do gráfico (``TABLE``): agora, RMS e máximo, em m.
 
@@ -83,7 +83,7 @@ def chart_point(s, cm, window, yhalf):
     Leva um ponto do desvio ao gráfico.
 
     Args:
-        s: Posição na rota, em m.
+        s: Posição ao longo do caminho da pickup, em m.
         cm: Desvio, em cm; fora de ``±yhalf`` fica na borda.
         window: ``(primeiro, último)`` ``s`` do gráfico.
         yhalf: Meia altura do eixo, em cm.
@@ -305,8 +305,9 @@ class LayoutMarkers:
         title = 'desvio lateral em relacao ao caminho da pickup (cm, + a esquerda)'
         out.append(layers.text_marker('chart', 6, title, left + width / 2, bottom + height + 2.2,
                                       f, z['text'], TEXT['title'], INK))
-        out.append(layers.text_marker('chart', 7, 's ao longo da rota (m)', left + width / 2,
-                                      bottom - 4.2, f, z['text'], TEXT['label'], MUTED))
+        axis = 's ao longo do caminho da pickup (m)'
+        out.append(layers.text_marker('chart', 7, axis, left + width / 2, bottom - 4.2,
+                                      f, z['text'], TEXT['label'], MUTED))
         out.append(layers.text_marker('chart', 8, 'caminho da pickup', left + 7.0, middle + 1.0,
                                       f, z['text'], TEXT['label'], INK))
         for k, ratio in enumerate((1.0, 0.5, 0.0, -0.5, -1.0)):

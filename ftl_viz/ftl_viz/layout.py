@@ -2,7 +2,7 @@
 A janela e a escala do gráfico do desvio de cada trator em relação à pickup, sem desenho.
 
 O ``rviz_layout`` desenha o gráfico no RViz: o desvio lateral de cada trator em relação ao caminho
-da pickup, em cm (+ à esquerda), ao longo de ``s`` da rota. Aqui fica de onde a onde vai o eixo de
+da pickup, em cm (+ à esquerda), ao longo desse caminho. Aqui fica de onde a onde vai o eixo de
 ``s`` (``strip_window``: do último trator à pickup), o trecho visível de cada trator
 (``visible``) e a meia altura redonda do eixo do desvio (``nice_scale``, ``ScaleHold``: cresce na
 hora e só encolhe depois de ``SHRINK`` s simulados com menos desvio).
@@ -32,7 +32,7 @@ def strip_window(scene, t):
     Dá a janela de ``s`` do gráfico no instante ``t``: do último trator à pickup, com folga.
 
     Returns:
-        ``(primeiro, último, pickup)``, em m de ``s`` da rota; a janela tem pelo menos
+        ``(primeiro, último, pickup)``, em m ao longo do caminho da pickup; a janela tem pelo menos
         ``MIN_WIDTH`` m e vai de ``BEHIND`` m atrás do último trator a ``AHEAD`` m à frente da
         pickup.
     """
