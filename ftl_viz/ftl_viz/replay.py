@@ -89,6 +89,7 @@ class Reference:
     def __init__(self):
         """Começa vazio; ``add`` acrescenta pontos no fim."""
         self.points, self.s, self.t = [], [], []
+        self._timed, self._timed_s = [], []  # instantes conhecidos e o s de cada um
 
     @property
     def length(self):
@@ -102,11 +103,14 @@ class Reference:
         self.s.append(self.s[-1] + math.dist(self.points[-1], (x, y)) if self.s else 0.0)
         self.points.append((float(x), float(y)))
         self.t.append(t)
+        if t is not None:
+            self._timed.append(t)
+            self._timed_s.append(self.s[-1])
 
     def s_at(self, t):
         """Dá o comprimento de arco do último ponto até ``t``; ``None`` antes do primeiro."""
-        k = bisect.bisect_right([v for v in self.t if v is not None], t) - 1
-        return self.s[k] if k >= 0 else None
+        k = bisect.bisect_right(self._timed, t) - 1
+        return self._timed_s[k] if k >= 0 else None
 
     def project(self, x, y, hint=None, window=WINDOW):
         """
@@ -152,6 +156,8 @@ class Deviation:
         """Guarda a distância, em m, que o trator anda entre duas amostras."""
         self.step = step
         self.rows = []  # (t, s, d)
+        self._times = []  # o instante de cada linha, para a busca
+        self._array = None  # ``data()`` guardado até chegar outra linha
         self.stats = []  # (rms, máximo) acumulados até a linha
         self._squares = self._count = 0
         self._top = 0.0
@@ -175,16 +181,20 @@ class Deviation:
             self._count += 1
             self._top = max(self._top, abs(d))
         self.rows.append((t, s, d))
+        self._times.append(t)
+        self._array = None
         self.stats.append((math.sqrt(self._squares / self._count) if self._count else math.nan,
                            self._top if self._count else math.nan))
 
     def data(self):
-        """As amostras, matriz ``(n, 3)`` de ``(t, s, d)``."""
-        return np.array(self.rows, dtype=float).reshape(-1, 3)
+        """As amostras, matriz ``(n, 3)`` de ``(t, s, d)``; guardada até chegar outra."""
+        if self._array is None:
+            self._array = np.array(self.rows, dtype=float).reshape(-1, 3)
+        return self._array
 
     def at(self, t):
         """``(d, rms, máximo)`` da última amostra até ``t``, em m; ``None`` onde não há."""
-        k = bisect.bisect_right([r[0] for r in self.rows], t) - 1
+        k = bisect.bisect_right(self._times, t) - 1
         if k < 0:
             return None, None, None
 

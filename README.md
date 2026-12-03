@@ -727,5 +727,7 @@ docker/run.sh --name sim-gui bash -lc \
 O `layout_live` (`ros2 run ftl_viz layout_live --ros-args -p use_sim_time:=true`) monta a cena
 pose a pose (`ftl_viz.live.LiveScene`: o caminho da pickup cresce e o desvio de cada trator é
 medido quando a pose dele chega, o mesmo resultado do `layout_video`) e redesenha a `rate` Hz
-(padrão 2). A escala de (C) só cresce. O desenho custa CPU e deixa a simulação mais lenta: é para
-assistir, nunca durante uma campanha; o vídeo para mostrar continua sendo o do bag.
+(padrão 10). A escala de (C), no vídeo e ao vivo, acompanha o desvio visível em valores redondos
+(5, 10, 20, 50 cm…): cresce na hora e só encolhe depois de 3 s simulados com menos desvio. O
+desenho custa CPU e deixa a simulação mais lenta: é para assistir, nunca durante uma campanha;
+o vídeo para mostrar continua sendo o do bag.

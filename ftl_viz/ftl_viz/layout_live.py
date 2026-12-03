@@ -9,7 +9,7 @@ a ``rate`` Hz de relógio, redesenha com o ``layout.Renderer`` o mesmo quadro do
 tabela (agora, RMS e máximo), no último instante simulado recebido.
 
 Parâmetros: ``leader`` (``pickup``), ``followers`` (4), ``world`` (``citrus_farm_90``),
-``target`` (``tractor_3``), ``rate`` (2 Hz),
+``target`` (``tractor_3``), ``rate`` (10 Hz),
 ``width`` e ``height`` (1376 × 1080 pixels) e ``show`` (true; false não abre janela, para os
 testes). O desenho custa CPU e deixa a simulação mais lenta: é para assistir, nunca numa campanha.
 """
@@ -41,7 +41,7 @@ class LayoutLive(Node):
         leader, followers = param('leader', 'pickup'), param('followers', 4)
         world = param('world', 'citrus_farm_90')
         target = param('target', 'tractor_3')
-        self.rate = float(param('rate', 2.0))
+        self.rate = float(param('rate', 10.0))
         self.size = (int(param('width', 1376)), int(param('height', 1080)))
         show = bool(param('show', True))
 
