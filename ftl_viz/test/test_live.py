@@ -1,22 +1,20 @@
 """
-A cena do layout montada ao vivo, mensagem a mensagem (viz-layout-live, R1, R2 e R5).
+A cena do layout montada ao vivo, pose a pose (viz-layout-live; viz-ref-pickup R4).
 
-Mesma rota e mesmo comboio sintético do ``test_layout``: a ``LiveScene`` alimentada amostra a
-amostra deve dar os mesmos dados que a ``layout.Scene`` montada de uma vez.
+A ``LiveScene`` alimentada amostra a amostra deve dar o mesmo desvio que a ``layout.Scene``.
 """
 
-from collections import namedtuple
 import math
-import types
 
 from ftl_route_driver.routes import Route
 from ftl_viz import layout, live, replay
 import numpy as np
 import pytest
+from test_layout import _pose
 
-Sample = namedtuple('Sample', 'time recorded message')
 NAMES = ['pickup', 'tractor_1', 'tractor_2']
 STARTS = {'pickup': 30.0, 'tractor_1': 20.0, 'tractor_2': 10.0}
+OFFSETS = {'pickup': 0.0, 'tractor_1': 0.2, 'tractor_2': -0.3}
 
 
 def _route():
@@ -25,7 +23,6 @@ def _route():
 
 
 def _rows(route, s0, offset, count=600):
-    """``[(t, x, y, yaw)]`` andando a 3 m/s pela rota, deslocado ``offset`` à esquerda."""
     rows = []
     for k in range(count):
         s = min(s0 + 0.3 * k, route.length)
@@ -35,25 +32,9 @@ def _rows(route, s0, offset, count=600):
     return rows
 
 
-def _sample(t, x, y, yaw, odometry):
-    position = types.SimpleNamespace(x=x, y=y, z=0.0)
-    orientation = types.SimpleNamespace(x=0.0, y=0.0, z=math.sin(yaw / 2), w=math.cos(yaw / 2))
-    pose = types.SimpleNamespace(position=position, orientation=orientation)
-    message = types.SimpleNamespace(pose=types.SimpleNamespace(pose=pose) if odometry else pose)
-    return Sample(t, t, message)
-
-
-def _data(route):
-    real = {v: _rows(route, s0, 0.1 * k) for k, (v, s0) in enumerate(STARTS.items())}
-    est = {v: _rows(route, s0, 0.5) for v, s0 in STARTS.items()}
-    return real, est
-
-
-def _live(route, real, est, follower='pure_pursuit'):
-    scene = live.LiveScene(route, NAMES, follower, target='tractor_1', step=0.0)
+def _live(route, real):
+    scene = live.LiveScene(route, NAMES, target='tractor_1', step=0.0)
     for k in range(len(real['pickup'])):
-        for v in NAMES:  # a estimada chega antes da real do mesmo instante
-            scene.add_estimate(v, *est[v][k])
         for v in NAMES:
             scene.add_truth(v, *real[v][k])
         if k % 50 == 0:
@@ -64,68 +45,42 @@ def _live(route, real, est, follower='pure_pursuit'):
 
 def test_live_scene_matches_the_batch_scene():
     route = _route()
-    real, est = _data(route)
+    real = {v: _rows(route, s0, OFFSETS[v]) for v, s0 in STARTS.items()}
     batch = layout.Scene.build(
-        route, NAMES, 'pure_pursuit',
-        {v: replay.Track.from_samples([_sample(*r, False) for r in rows], step=0.0)
-         for v, rows in real.items()},
-        {v: replay.Track.from_samples([_sample(*r, True) for r in rows], step=0.0)
-         for v, rows in est.items()}, target='tractor_1')
-    scene = _live(route, real, est)
+        route, NAMES, {v: replay.Track.from_samples([_pose(*r) for r in rows], step=0.0)
+                       for v, rows in real.items()}, target='tractor_1')
+    scene = _live(route, real)
     assert scene.now == pytest.approx(real['pickup'][-1][0])
-    for v in NAMES:
-        assert np.allclose(scene.lateral[v], batch.lateral[v], equal_nan=True)
-    assert np.allclose(scene.sent_lateral, batch.sent_lateral, equal_nan=True)
+    assert scene.offset == pytest.approx(batch.offset)
     for tractor in NAMES[1:]:
-        now_live, rms_live = scene.series[tractor].at(scene.now)
-        now_batch, rms_batch = batch.series[tractor].at(scene.now)
-        assert now_live == pytest.approx(now_batch, abs=1e-9)
-        assert rms_live == pytest.approx(rms_batch, abs=1e-9)
-    assert [c.index for c in scene.curves] == [0]
+        # Na primeira pose o caminho ao vivo ainda tem um ponto só: as amostras sem desvio
+        # (antes da partida) podem faltar; as com desvio são as mesmas.
+        live_rows, batch_rows = scene.deviation[tractor].data(), batch.deviation[tractor].data()
+        live_rows = live_rows[np.isfinite(live_rows[:, 2])]
+        batch_rows = batch_rows[np.isfinite(batch_rows[:, 2])]
+        assert len(live_rows) > 100
+        assert np.allclose(live_rows, batch_rows, atol=1e-6)
+        assert scene.deviation[tractor].at(scene.now) == pytest.approx(
+            batch.deviation[tractor].at(scene.now), abs=1e-6)
     assert scene.real['tractor_1'].x[-1] == pytest.approx(real['tractor_1'][-1][1])
 
 
-def test_scales_only_grow():
+def test_scale_only_grows():
     route = _route()
-    real, est = _data(route)
-    scene = live.LiveScene(route, NAMES, 'pure_pursuit', step=0.0)
-    for k in range(50):
-        for v in NAMES:
-            scene.add_estimate(v, *est[v][k])
-            scene.add_truth(v, *real[v][k])
-    scene.update()
-    first = (scene.scale_sent, scene.scale_exec)
-    for k in range(50, 600):
-        for v in NAMES:
-            scene.add_estimate(v, *est[v][k])
-            scene.add_truth(v, *real[v][k])
-    scene.update()
-    assert scene.scale_sent >= first[0] and scene.scale_exec >= first[1]
-    assert scene.scale_exec >= 100 * layout.MIN_SCALE
-
-
-def test_e1_uses_the_published_trail():
-    route = _route()
-    real, est = _data(route)
-    scene = live.LiveScene(route, NAMES, 'trail', step=0.0)
-    for k in range(300):
-        for v in NAMES:
-            scene.add_estimate(v, *est[v][k])
-        if k % 5 == 0:  # o trilho publicado é a rota deslocada 1 m à esquerda
-            scene.set_trail([(x - math.sin(h), y + math.cos(h))
-                             for x, y, h in (route.at(0.5 * j) for j in range(int(k * 0.6) + 80))])
+    real = {v: _rows(route, s0, OFFSETS[v]) for v, s0 in STARTS.items()}
+    scene = live.LiveScene(route, NAMES, step=0.0)
+    first = scene.scale
+    for k in range(600):
         for v in NAMES:
             scene.add_truth(v, *real[v][k])
     scene.update()
-    now, _ = scene.series['tractor_1'].at(scene.now)
-    assert now[0] == pytest.approx(1.0, abs=0.05)  # ideal>receb: o trilho está a 1 m
+    assert scene.scale >= first >= 100 * layout.MIN_SCALE
 
 
 def test_renderer_draws_a_live_scene_with_a_given_figure():
     from matplotlib.figure import Figure
     route = _route()
-    real, est = _data(route)
-    scene = _live(route, real, est)
+    scene = _live(route, {v: _rows(route, s0, OFFSETS[v]) for v, s0 in STARTS.items()})
     figure = Figure(figsize=(9.6, 7.2), dpi=100)
     renderer = layout.Renderer(scene, width=960, height=720, figure=figure)
     assert renderer.figure is figure

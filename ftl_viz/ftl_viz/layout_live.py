@@ -1,17 +1,15 @@
-r"""
+"""
 Mostra o layout do vídeo numa janela, ao vivo, ao lado do Gazebo.
 
-    ros2 run ftl_viz layout_live --ros-args -p follower:=trail -p world:=citrus_farm_90 \\
-        -p use_sim_time:=true
+    ros2 run ftl_viz layout_live --ros-args -p world:=citrus_farm_90 -p use_sim_time:=true
 
-Assina, de cada veículo, a pose real (``/ground_truth/<v>/pose``) e a estimada
-(``/<v>/ftl/state``) e, no E1, o trilho (``/<tractor_1>/ftl/trail``); monta a
-``live.LiveScene`` e, a ``rate`` Hz de relógio, redesenha com o ``layout.Renderer`` o mesmo
-quadro do ``layout_video``: vista de cima, desvio lateral ao longo da rota (C1 e C2) e a tabela
-do erro decomposto, no último instante simulado recebido.
+Assina a pose real de cada veículo (``/ground_truth/<v>/pose``), monta a ``live.LiveScene`` e,
+a ``rate`` Hz de relógio, redesenha com o ``layout.Renderer`` o mesmo quadro do
+``layout_video``: vista de cima, desvio de cada trator em relação ao caminho da pickup e a
+tabela (agora, RMS e máximo), no último instante simulado recebido.
 
-Parâmetros: ``leader`` (``pickup``), ``followers`` (4), ``follower`` (``trail`` ou
-``pure_pursuit``), ``world`` (``citrus_farm_90``), ``target`` (``tractor_3``), ``rate`` (2 Hz),
+Parâmetros: ``leader`` (``pickup``), ``followers`` (4), ``world`` (``citrus_farm_90``),
+``target`` (``tractor_3``), ``rate`` (2 Hz),
 ``width`` e ``height`` (1376 × 1080 pixels) e ``show`` (true; false não abre janela, para os
 testes). O desenho custa CPU e deixa a simulação mais lenta: é para assistir, nunca numa campanha.
 """
@@ -20,7 +18,6 @@ import time
 
 from ftl_viz import layers, layout, live
 from geometry_msgs.msg import PoseStamped
-from nav_msgs.msg import Odometry, Path
 import rclpy
 from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
@@ -42,7 +39,6 @@ class LayoutLive(Node):
             return self.declare_parameter(name, default).value
 
         leader, followers = param('leader', 'pickup'), param('followers', 4)
-        follower = param('follower', 'trail')
         world = param('world', 'citrus_farm_90')
         target = param('target', 'tractor_3')
         self.rate = float(param('rate', 2.0))
@@ -51,14 +47,10 @@ class LayoutLive(Node):
 
         from ftl_route_driver.routes import route
         names = layers.vehicles(leader, followers)
-        self.scene = live.LiveScene(route(world), names, follower, target)
+        self.scene = live.LiveScene(route(world), names, target)
         for v in names:
             self.create_subscription(PoseStamped, f'/ground_truth/{v}/pose',
                                      lambda m, v=v: self._on_truth(v, m), 10)
-            self.create_subscription(Odometry, f'/{v}/ftl/state',
-                                     lambda m, v=v: self._on_state(v, m), 10)
-        if follower == 'trail':
-            self.create_subscription(Path, f'/{names[1]}/ftl/trail', self._on_trail, 10)
         self.window = self.renderer = None
         if show:
             import matplotlib
@@ -70,7 +62,7 @@ class LayoutLive(Node):
             self.window = plt
             self.renderer = layout.Renderer(self.scene, figure=figure)
             plt.show(block=False)
-        self.get_logger().info(f'layout ao vivo de {len(names)} veículos, follower {follower}')
+        self.get_logger().info(f'layout ao vivo de {len(names)} veículos')
 
     def _time(self, header):
         return _stamp(header, self.get_clock().now().nanoseconds * 1e-9)
@@ -79,14 +71,6 @@ class LayoutLive(Node):
         p, q = msg.pose.position, msg.pose.orientation
         self.scene.add_truth(vehicle, self._time(msg.header), p.x, p.y,
                              layers.yaw(q.x, q.y, q.z, q.w))
-
-    def _on_state(self, vehicle, msg):
-        p, q = msg.pose.pose.position, msg.pose.pose.orientation
-        self.scene.add_estimate(vehicle, self._time(msg.header), p.x, p.y,
-                                layers.yaw(q.x, q.y, q.z, q.w))
-
-    def _on_trail(self, msg):
-        self.scene.set_trail([(p.pose.position.x, p.pose.position.y) for p in msg.poses])
 
     def tick(self):
         """Refaz os dados da cena com o que chegou."""

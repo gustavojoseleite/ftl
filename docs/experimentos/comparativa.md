@@ -176,9 +176,10 @@ acima os refaz.
 ### Vídeo do comboio com o erro (`layout-video.sh`)
 
 O jeito recomendado de fazer os vídeos. Também roda depois da campanha, só do bag: o replay do
-Gazebo acima à esquerda e, à direita, a vista de cima do comboio, o desvio lateral ao longo da
-rota (o que a pickup envia e o que cada trator executa, em cm) e a tabela do erro decomposto
-(README, seção `ftl_viz`).
+Gazebo acima à esquerda e, à direita, a vista de cima do comboio, o desvio de cada trator em
+relação ao caminho da pickup (em cm, ao longo da rota) e a tabela com o desvio agora, o RMS e o
+máximo de cada trator (README, seção `ftl_viz`). A pickup gera a rota: a referência é o caminho
+que ela executou.
 
 ```bash
 docker/run.sh --name layout-video bash -lc "/workspace/src/ftl/docs/experimentos/\

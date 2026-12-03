@@ -1,38 +1,26 @@
 """
-Os dados do vídeo montado depois, tirados do bag de uma execução, sem ``rclpy``.
+Os dados do layout tirados das poses dos veículos, sem ``rclpy``.
 
-O vídeo do layout (``layout_video``) não grava nada durante a simulação: tudo sai do bag. Este
-módulo monta, das amostras lidas pelo ``ftl_analysis.bag``:
+A referência é o caminho que a pickup executou (a pose real dela, na antena GNSS): ela é quem gera
+a rota. Para cada trator, o desvio lateral da antena dele em relação a esse caminho:
 
-- a trajetória de cada veículo (``Track``), real (``/ground_truth/<v>/pose``) ou estimada
-  (``/<v>/ftl/state``), e a mesma trajetória na antena GNSS (``Track.antenna``);
-- o desvio lateral em relação à rota ideal ao longo dela (``lateral``);
-- a trajetória recebida por cada trator (``received``), como no ``convoy_viz``: no B0 a estimada
-  do veículo da frente; no E1 o trilho, que não é gravado e é refeito pelo ``TrailReplay`` com o
-  mesmo amostrador e o mesmo filtro do ``trail_publisher``;
-- o erro decomposto de cada trator ao longo do tempo e o RMS desde o início
-  (``error_series``);
-- o trecho de cada curva (``curve_window``) e o instante de cada quadro (``frame_times``,
-  ``write_sidecar``, ``read_sidecar``).
+- ``Track``: a trajetória de um veículo (do bag ou ao vivo) e a mesma na antena;
+- ``Reference``: o caminho da pickup, com comprimento de arco, que só cresce;
+- ``Deviation``: o desvio de um trator ao longo do caminho, a cada ``step`` m andados, com o RMS e
+  o máximo desde o início;
+- ``curve_window``, ``frame_times``, ``write_sidecar`` e ``read_sidecar``: o trecho de cada curva
+  e o instante de cada quadro do vídeo.
 """
 
 import bisect
 import math
 from pathlib import Path
 
-from ftl_trajectory.ccma import Ccma
-from ftl_trajectory.sampling import AdaptiveSampler, behind
 from ftl_viz import layers
 import numpy as np
 import yaml
 
-# Comprimento final da recebida em que se busca o ponto mais próximo, em m. Cobre o comboio
-# esticado (no E1 os tratores partem atrasados e ficam centenas de metros atrás do líder) sem
-# chegar à volta anterior da rota (~1460 m).
-RECEIVED_WINDOW = 500.0
-TRAIL = {'d_base': 1.0, 'd_min': 0.25, 'dpsi_max_deg': 3.0, 'w_ma': 5, 'w_cc': 3,
-         'max_jump': 10.0, 'max_back': 0.5}  # os padrões do trail_publisher
-GAP = 5.0  # um salto de s maior que isto, em m, quebra a linha do desvio lateral
+WINDOW = 40.0  # meia janela, em m, em volta da projeção anterior em que se busca a próxima
 
 
 def _yaw(q):
@@ -95,190 +83,115 @@ class Track:
         return list(zip(self.x.tolist(), self.y.tolist()))
 
 
-def lateral(route, track, gap=GAP):
-    """
-    Projeta uma trajetória na rota ideal.
+class Reference:
+    """O caminho da pickup: pontos ``(x, y)``, o comprimento de arco e o instante de cada um."""
 
-    Args:
-        route: A ``Route`` do ``ftl_route_driver``.
-        track: A ``Track``.
-        gap: Salto de ``s``, em m, a partir do qual a linha é quebrada.
+    def __init__(self):
+        """Começa vazio; ``add`` acrescenta pontos no fim."""
+        self.points, self.s, self.t = [], [], []
 
-    Returns:
-        Matriz ``(n, 3)`` de ``(t, s, d)``, com ``d`` positivo à esquerda, e uma linha com ``s`` e
-        ``d`` em ``nan`` entre dois pontos cujo ``s`` salta mais que ``gap`` (a volta na rota
-        fechada, por exemplo).
-    """
-    rows = [(t, *route.project(float(x), float(y)))
-            for t, x, y in zip(track.t, track.x, track.y)]
-    data = np.array(rows, dtype=float).reshape(-1, 3)
-    if len(data) > 1:
-        jumps = np.flatnonzero(np.abs(np.diff(data[:, 1])) > gap) + 1
-        data = np.insert(data, jumps, np.nan, axis=0)
-        gaps = jumps + np.arange(len(jumps))
-        data[gaps, 0] = data[gaps + 1, 0]  # o tempo fica, para cortar a linha por instante
-    return data
+    @property
+    def length(self):
+        """O comprimento do caminho, em m."""
+        return self.s[-1] if self.s else 0.0
+
+    def add(self, x, y, t=None):
+        """Acrescenta um ponto (repetidos são descartados)."""
+        if self.points and math.dist(self.points[-1], (x, y)) < 1e-6:
+            return
+        self.s.append(self.s[-1] + math.dist(self.points[-1], (x, y)) if self.s else 0.0)
+        self.points.append((float(x), float(y)))
+        self.t.append(t)
+
+    def s_at(self, t):
+        """Dá o comprimento de arco do último ponto até ``t``; ``None`` antes do primeiro."""
+        k = bisect.bisect_right([v for v in self.t if v is not None], t) - 1
+        return self.s[k] if k >= 0 else None
+
+    def project(self, x, y, hint=None, window=WINDOW):
+        """
+        Projeta um ponto no caminho.
+
+        Args:
+            x: Posição em X, em m.
+            y: Posição em Y, em m.
+            hint: Comprimento de arco da projeção anterior; ``None`` busca no caminho todo.
+            window: Meia janela da busca em volta de ``hint``, em m.
+
+        Returns:
+            ``(s, d)``: o comprimento de arco da projeção (negativo atrás do começo) e o desvio
+            lateral, positivo à esquerda, em m; ``None`` com menos de dois pontos.
+        """
+        if len(self.points) < 2:
+            return None
+        lo, hi = 0, len(self.points) - 1
+        if hint is not None:
+            lo = max(0, bisect.bisect_left(self.s, hint - window) - 1)
+            hi = min(len(self.points) - 1, max(lo + 1, bisect.bisect_right(self.s, hint + window)))
+        best = None
+        for k in range(lo, hi):
+            (ax, ay), (bx, by) = self.points[k], self.points[k + 1]
+            dx, dy = bx - ax, by - ay
+            length = math.hypot(dx, dy)
+            u = ((x - ax) * dx + (y - ay) * dy) / (length * length)
+            # Só a ponta de trás se estende: atrás do começo, s fica negativo.
+            u = max(u, 0.0) if k > 0 else u
+            u = min(u, 1.0)
+            px, py = ax + u * dx, ay + u * dy
+            distance = math.hypot(x - px, y - py)
+            if best is None or distance < best[0]:
+                side = (dx * (y - ay) - dy * (x - ax)) / length
+                best = (distance, self.s[k] + u * length, math.copysign(distance, side))
+        return best[1], best[2]
 
 
-class TrailReplay:
-    """Refaz o trilho do E1 a partir da estimada do líder, como o ``trail_publisher``."""
+class Deviation:
+    """O desvio de um trator em relação ao caminho da pickup, ao longo do tempo."""
 
-    def __init__(self, track, **params):
-        """Guarda a estimada do líder (na base) e os parâmetros, com os padrões do nó."""
-        self.params = {**TRAIL, **params}
-        self.track = track
-        self.next = 0
-        self.last = self.anchor = None
-        self._restart()
+    def __init__(self, step=0.25):
+        """Guarda a distância, em m, que o trator anda entre duas amostras."""
+        self.step = step
+        self.rows = []  # (t, s, d)
+        self.stats = []  # (rms, máximo) acumulados até a linha
+        self._squares = self._count = 0
+        self._top = 0.0
+        self._last = self._hint = None
 
-    def _restart(self):
-        p = self.params
-        self.sampler = AdaptiveSampler(p['d_base'], p['d_min'], math.radians(p['dpsi_max_deg']))
-        self.filter = Ccma(p['w_ma'], p['w_cc'])
-        self.anchor = None
+    def add(self, t, x, y, reference):
+        """Mede a antena do trator em ``(x, y)`` no instante ``t``, se ele andou ``step`` m."""
+        if self._last is not None and math.hypot(x - self._last[0],
+                                                 y - self._last[1]) < self.step:
+            return
+        found = reference.project(x, y, self._hint)
+        if found is None:
+            return
+        self._last = (x, y)
+        s, d = found
+        if s < 0.0:  # atrás do começo do caminho da pickup: ainda não há desvio
+            d = math.nan
+        else:
+            self._hint = s
+            self._squares += d * d
+            self._count += 1
+            self._top = max(self._top, abs(d))
+        self.rows.append((t, s, d))
+        self.stats.append((math.sqrt(self._squares / self._count) if self._count else math.nan,
+                           self._top if self._count else math.nan))
 
-    def _offer(self, x, y, yaw):
-        here = (x, y)
-        if self.last is not None and math.dist(self.last, here) > self.params['max_jump']:
-            self._restart()  # a localização se acertou: o trilho recomeça dali
-        self.last = here
-        if self.anchor is not None and behind(self.anchor, x, y, yaw, self.params['max_back']):
-            return  # a estimativa recuou: fica fora do trilho
-        self.anchor = here
-        if self.sampler.offer(x, y, yaw):
-            self.filter.add(x, y)
+    def data(self):
+        """As amostras, matriz ``(n, 3)`` de ``(t, s, d)``."""
+        return np.array(self.rows, dtype=float).reshape(-1, 3)
 
     def at(self, t):
-        """
-        Dá o trilho no instante ``t``: os pontos corrigidos seguidos dos ainda sem correção.
-
-        Os instantes pedidos têm de crescer, porque o trilho só anda para a frente.
-        """
-        track = self.track
-        while self.next < len(track) and track.t[self.next] <= t:
-            k = self.next
-            self._offer(float(track.x[k]), float(track.y[k]), float(track.yaw[k]))
-            self.next += 1
-        self.filter.update()
-        return self.filter.smoothed + self.filter.pending()
-
-
-def _tail(points, length):
-    """Dá o fim da linha com até ``length`` m."""
-    total, k = 0.0, len(points) - 1
-    while k > 0 and total < length:
-        total += math.dist(points[k], points[k - 1])
-        k -= 1
-    return points[max(k, 0):]
-
-
-def received(tractor, t, follower, names, estimates, trail=None):
-    """
-    Dá a trajetória recebida pelo trator no instante ``t``, levada à antena dele.
-
-    Args:
-        tractor: O trator.
-        t: O instante simulado, em s.
-        follower: ``trail`` (E1) ou ``pure_pursuit`` (B0).
-        names: Os veículos, do líder ao último trator.
-        estimates: ``{veículo: Track}`` das estimadas, na base.
-        trail: O ``TrailReplay`` do E1.
-
-    Returns:
-        Os últimos ``RECEIVED_WINDOW`` m da recebida, ``[(x, y)]``.
-    """
-    if follower == 'trail':
-        base = trail.at(t) if trail is not None else []
-    else:
-        ahead = names[names.index(tractor) - 1]
-        base = estimates[ahead].until(t).points() if ahead in estimates else []
-    base = _tail(base, RECEIVED_WINDOW)
-    return layers.shift_forward(base, layers.ANTENNA[layers.kind(tractor)])
-
-
-def decompose(route, received_points, x, y):
-    """
-    Decompõe o erro do trator com a antena em ``(x, y)``.
-
-    Returns:
-        ``(ideal>receb, receb>exec, ideal>exec)``, em m, como no ``convoy_viz``: da recebida
-        (o ponto dela mais próximo do trator) à rota ideal, do trator à recebida e do trator à
-        rota. Sem recebida (menos de dois pontos), ou com o trator ainda atrás do começo dela (a
-        projeção cai antes do primeiro ponto, como na partida), os dois primeiros são ``None``:
-        a distância até a ponta não é erro de seguimento.
-    """
-    ideal_exec = abs(route.project(x, y)[1])
-    found = layers.nearest(received_points, x, y)
-    if found is None or layers.before_start(received_points, x, y):
-        return None, None, ideal_exec
-    return abs(route.project(*found[1])[1]), found[0], ideal_exec
-
-
-class Series:
-    """O erro decomposto de um trator ao longo do tempo e o RMS acumulado desde o início."""
-
-    def __init__(self, t, now):
-        """Guarda os instantes e os erros ``(n, 3)``; o RMS é acumulado aqui."""
-        self.t = np.asarray(t, dtype=float)
-        self.now = np.asarray(now, dtype=float).reshape(-1, 3)
-        squares = np.where(np.isnan(self.now), 0.0, self.now ** 2)
-        counts = np.cumsum(~np.isnan(self.now), axis=0)
-        with np.errstate(invalid='ignore', divide='ignore'):
-            self.rms = np.sqrt(np.cumsum(squares, axis=0) / counts)
-        self.rms[counts == 0] = np.nan
-
-    def at(self, t):
-        """Dá ``(agora, rms)`` da última amostra até ``t``; ``(None, None)`` antes da primeira."""
-        k = int(np.searchsorted(self.t, t, side='right')) - 1
+        """``(d, rms, máximo)`` da última amostra até ``t``, em m; ``None`` onde não há."""
+        k = bisect.bisect_right([r[0] for r in self.rows], t) - 1
         if k < 0:
-            return None, None
+            return None, None, None
 
-        def row(values):
-            return tuple(None if np.isnan(v) else float(v) for v in values)
+        def value(v):
+            return None if math.isnan(v) else float(v)
 
-        return row(self.now[k]), row(self.rms[k])
-
-
-def error_series(route, names, real, estimates, follower, trail=None, step=0.5):
-    """
-    Calcula o erro decomposto de cada trator ao longo da execução.
-
-    Args:
-        route: A ``Route``.
-        names: Os veículos, do líder ao último trator.
-        real: ``{veículo: Track}`` das trajetórias reais, na base.
-        estimates: ``{veículo: Track}`` das estimadas, na base.
-        follower: ``trail`` (E1) ou ``pure_pursuit`` (B0).
-        trail: O ``TrailReplay`` do E1; sem ele, é montado das estimadas do líder.
-        step: Distância andada, em m, entre duas amostras: o RMS fica ponderado pela distância.
-
-    Returns:
-        ``{trator: Series}``.
-    """
-    if follower == 'trail' and trail is None and names[0] in estimates:
-        trail = TrailReplay(estimates[names[0]])
-    picks = {}
-    for tractor in names[1:]:
-        if tractor not in real or not len(real[tractor]):
-            continue
-        antenna = real[tractor].antenna(tractor)
-        keep, last = [], None
-        for k, (x, y) in enumerate(zip(antenna.x, antenna.y)):
-            if last is None or math.hypot(x - last[0], y - last[1]) >= step:
-                keep.append(k)
-                last = (x, y)
-        picks[tractor] = (antenna, keep)
-    # Todos os tratores em ordem de tempo, porque o trilho do E1 só anda para a frente.
-    events = sorted((float(a.t[k]), tractor, k) for tractor, (a, ks) in picks.items()
-                    for k in ks)
-    rows = {tractor: ([], []) for tractor in picks}
-    for t, tractor, k in events:
-        antenna = picks[tractor][0]
-        points = received(tractor, t, follower, names, estimates, trail)
-        values = decompose(route, points, float(antenna.x[k]), float(antenna.y[k]))
-        rows[tractor][0].append(t)
-        rows[tractor][1].append([np.nan if v is None else v for v in values])
-    return {tractor: Series(t, now) for tractor, (t, now) in rows.items()}
+        return value(self.rows[k][2]), value(self.stats[k][0]), value(self.stats[k][1])
 
 
 def curve_window(route, leader, index, before=30.0, tail=60.0):
