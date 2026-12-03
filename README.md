@@ -716,8 +716,9 @@ ros2 run ftl_viz layout_video experiments/v3/b0_p90_field/1 --out experiments/tm
   fonte monoespaçada.
 - Saída: `<pasta>/layout_<n>.mp4` por curva e `<pasta>/layout.mp4` com todas.
 
-**Ao vivo:** a mesma visão numa janela, ao lado do Gazebo, numa simulação aberta com o
-`gazebo-gui.sh`:
+**Ao vivo:** a mesma visão numa janela, numa simulação aberta com o `gazebo-gui.sh`. Com
+`VIEW=layout` o Gazebo roda sem janela (o cliente gráfico é o que mais pesa no RTF) e só a janela
+do layout abre:
 
 ```bash
 docker/run.sh --name sim-gui bash -lc \

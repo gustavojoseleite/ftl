@@ -189,8 +189,9 @@ layout-video.sh experiments/v3/e1_p90_field/1 experiments/tmp/layout/e1_p90_fiel
 Opções: `--curves 0,1`, `--target tractor_3` e `--height 45`. Saída:
 `gazebo/curve_<n>.{mp4,yaml}`, `layout_<n>.mp4` e `layout.mp4`.
 
-Para assistir ao vivo com a mesma visão, `VIEW=layout` no `gazebo-gui.sh` abre o Gazebo e a
-janela do `layout_live` (README, seção `ftl_viz`); ela pesa no RTF, como o RViz.
+Para assistir ao vivo com a mesma visão, `VIEW=layout` no `gazebo-gui.sh` roda o Gazebo sem
+janela e abre só a janela do `layout_live` (README, seção `ftl_viz`); ela pesa menos no RTF que o
+cliente gráfico do Gazebo, mas pesa.
 
 ### Vídeo com o OBS
 

@@ -10,8 +10,9 @@
 # semente 1 (padrão), alvo da câmera tractor_3 (padrão; `none` deixa a câmera livre).
 # VIEW escolhe as janelas: gazebo (padrão), rviz (o Gazebo sem janela e o RViz do ftl_viz, com a
 # trajetória enviada pela pickup e a executada de cada veículo), ambos (Gazebo e RViz) ou layout
-# (Gazebo e a janela do layout ao vivo: vista de cima, desvio de cada trator em relação ao
-# caminho da pickup e tabela, o mesmo desenho do layout_video); por exemplo
+# (o Gazebo sem janela e só a janela do layout ao vivo: vista de cima, desvio de cada trator em
+# relação ao caminho da pickup e tabela, o mesmo desenho do layout_video; sem o cliente gráfico do
+# Gazebo, que é o que mais pesa no RTF); por exemplo
 #   docker/run.sh --name sim-gui bash -lc "VIEW=ambos /workspace/src/ftl/docs/experimentos/\
 #     gazebo-gui.sh e1 90 c0"
 # VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="route:=true" (desenha também a
@@ -22,7 +23,7 @@ set -uo pipefail
 case=${1:?caso: b0 ou e1}; world=${2:?mundo: 90, 60 ou 30}; cond=${3:?condição: c0 ou field}
 seed=${4:-1}; target=${5:-tractor_3}
 view=${VIEW:-gazebo}
-case $view in gazebo|ambos|layout) gui=true ;; rviz) gui=false ;;
+case $view in gazebo|ambos) gui=true ;; rviz|layout) gui=false ;;
   *) echo "VIEW desconhecida: $view (gazebo, rviz, ambos ou layout)" >&2; exit 2 ;; esac
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77} GZ_PARTITION=gui_$RANDOM
 # Os mesmos parâmetros do comparativa.sh.
