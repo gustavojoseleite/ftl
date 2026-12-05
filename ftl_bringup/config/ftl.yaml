@@ -19,8 +19,17 @@
     fix_samples: 25             # fixes na média, parado, para o ponto inicial
     fix_alpha: 0.05             # puxada para cada fix: constante de tempo de 4 s a 5 Hz
 
-/**/follower:                   # cada seguidor
+/**/trail_publisher:            # m0: cada trator; m1: o primeiro trator
   ros__parameters:
+    datum_lat: -20.9494         # o mesmo `datum` do gnss_odometry: o caminho cai no `ftl_map`
+    datum_lon: -48.4794
+    min_spacing: 0.3            # m: um fix mais perto que isto do último não entra (m0, parado)
+
+/**/follower:                   # cada seguidor (o trail_follower, igual em m0 e m1)
+  ros__parameters:
+    datum_lat: -20.9494
+    datum_lon: -48.4794
+    ahead_stale_after: 2.5      # s sem fix do veículo da frente (chega a 1 Hz) e o trator para
     gap: 10.0                   # m ao longo do caminho, de base a base (= o espaçamento do comboio)
     min_gap: 5.0                # m: para abaixo disto, não importa o que o veículo da frente faça
     k_gap: 0.4                  # (m/s) por metro de erro do espaçamento

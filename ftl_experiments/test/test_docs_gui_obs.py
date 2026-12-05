@@ -1,7 +1,8 @@
 """
 O caso aberto ao vivo pelo ``gazebo-gui.sh`` (experimentos-versoes, R3; viz-limpeza, R5).
 
-- ``gazebo-gui.sh <caso> <mundo> <condição> [semente] [alvo]`` abre o caso com o cliente
+- ``gazebo-gui.sh <método> <mundo> <condição> [semente] [alvo]`` (metodos-m0-m1: m0 ou m1,
+  sensores_ideais ou sensores_campo) abre o caso com o cliente
   gráfico, grava em ``experiments/tmp`` e põe a câmera seguindo o alvo;
 - o passo a passo do OBS saiu do ``comparativa.md`` (viz-limpeza); ``test_docs_viz`` cobre a
   nota que ficou.
@@ -31,6 +32,7 @@ def test_gui_script_arguments_and_camera():
 
 def test_gui_script_uses_campaign_parameters():
     text = SCRIPT.read_text()
-    for k in ('route.cruise_kmh=10.8', 'convoy.followers=4', 'ftl.follower=trail',
-              'ftl.follower=pure_pursuit', 'degradation.odometry=field'):
+    for k in ('route.cruise_kmh=10.8', 'convoy.followers=4', 'ftl.method=${method}',
+              'sensors.condition=${cond}'):
         assert k in text, k
+    assert 'ftl.follower' not in text

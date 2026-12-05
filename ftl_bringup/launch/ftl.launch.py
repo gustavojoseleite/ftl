@@ -3,20 +3,25 @@
     ros2 launch ftl_bringup ftl.launch.py                       # máquinas reais
     ros2 launch ftl_bringup ftl.launch.py use_sim_time:=true    # contra o Gazebo
     ros2 launch ftl_bringup ftl.launch.py followers:=4 params_file:=/path/exp.yaml
-    ros2 launch ftl_bringup ftl.launch.py localization:=ukf     # UKF no lugar do pose_estimator
-    ros2 launch ftl_bringup ftl.launch.py follower:=trail       # trilho único do ftl_trajectory
+    ros2 launch ftl_bringup ftl.launch.py method:=m1             # caminho único (padrão: m0)
+    ros2 launch ftl_bringup ftl.launch.py localization:=pose_estimator   # o estimador da B0
 
 O que roda:
 
-    todo veículo       pose_estimator   GNSS + IMU + odometria -> ftl/state, referencial comum
-                       (com `localization:=ukf`: o UKF e o gnss_odometry do ftl_localization,
-                       que publicam o mesmo ftl/state, com covariância)
+    todo veículo       ukf + gnss_odometry (ftl_localization): GNSS + IMU + odometria ->
+                       ftl/state, no referencial comum `ftl_map` (com
+                       `localization:=pose_estimator`, o estimador da B0 no lugar)
     o líder            road_follow      dirige pelos carreadores usando a câmera
                        (com `road_follow:=false` fica de fora, como nos experimentos com rota,
                        em que o route_driver dirige o líder)
-    cada seguidor      follower         segue o caminho do veículo da frente a `gap`
-                       (com `follower:=trail`: o trail_follower do ftl_trajectory segue o
-                       trilho único que o trail_publisher do primeiro trator publica)
+    m0, cada trator    trail_publisher  caminho cru do gnss/fix do veículo da frente
+                       follower         trail_follower no próprio ftl/trail
+    m1, o T1           trail_publisher  caminho único do gnss/fix do líder, amostrado e com CCMA
+    m1, cada trator    follower         trail_follower no ftl/trail do T1
+
+Nos dois métodos o seguidor é o mesmo (ftl_trajectory/trail_follower) e mede o espaçamento pelo
+gnss/fix do veículo imediatamente à frente; quem monta qual caminho vem de
+`ftl_bringup.methods.plan`.
 
 A fila é líder, <prefixo>_1, <prefixo>_2, ... e cada seguidor segue o que vai à
 sua frente: tractor_1 segue a pickup, tractor_2 segue tractor_1. Esses nomes são
@@ -34,6 +39,7 @@ agri_gz_bringup), então um nó que lê TF recebe os mesmos dois remaps.
 from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
+from ftl_bringup.methods import plan
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
@@ -72,25 +78,17 @@ def launch_setup(context, *args, **kwargs):
             nodes.append(Node(package="ftl_follower_pure_pursuit", executable="pose_estimator",
                               name="pose_estimator", namespace=ns, parameters=common,
                               remappings=TF_REMAPS, output="screen"))
-    follower = arg("follower")
-    if follower not in ("pure_pursuit", "trail"):
-        raise ValueError(f"follower: {follower!r} is not pure_pursuit or trail")
-    if follower == "trail" and followers:
-        # O primeiro trator percebe o líder e publica o trilho único, suavizado uma vez (D9).
+    roles = plan(arg("method"), leader, followers)
+    for ns, source, smooth in roles["publishers"]:
         nodes.append(Node(package="ftl_trajectory", executable="trail_publisher",
-                          name="trail_publisher", namespace=followers[0],
-                          parameters=[*common, {"leader": f"/{leader}"}], output="screen"))
-    for ahead, ns in zip([leader, *followers], followers):
-        if follower == "trail":
-            nodes.append(Node(package="ftl_trajectory", executable="trail_follower",
-                              name="follower", namespace=ns,
-                              parameters=[*common, {"ahead": f"/{ahead}",
-                                                    "trail": f"/{followers[0]}/ftl/trail"}],
-                              output="screen"))
-        else:
-            nodes.append(Node(package="ftl_follower_pure_pursuit", executable="follower",
-                              name="follower", namespace=ns,
-                              parameters=[*common, {"ahead": f"/{ahead}"}], output="screen"))
+                          name="trail_publisher", namespace=ns,
+                          parameters=[*common, {"source": source, "smooth": smooth}],
+                          remappings=TF_REMAPS, output="screen"))
+    for ns, ahead, trail in roles["followers"]:
+        nodes.append(Node(package="ftl_trajectory", executable="trail_follower",
+                          name="follower", namespace=ns,
+                          parameters=[*common, {"ahead": ahead, "trail": trail}],
+                          remappings=TF_REMAPS, output="screen"))
     return nodes
 
 
@@ -109,11 +107,11 @@ def generate_launch_description():
             default_value=PathJoinSubstitution([FindPackageShare("ftl_bringup"), "config", "ftl.yaml"]),
             description="Parameters of the FTL nodes for this experiment.",
         ),
-        DeclareLaunchArgument("localization", default_value="pose_estimator",
-                              description="pose_estimator (B0) or ukf (ftl_localization)."),
-        DeclareLaunchArgument("follower", default_value="pure_pursuit",
-                              description="pure_pursuit (B0, trail of the vehicle ahead) or "
-                                          "trail (single trail from ftl_trajectory)."),
+        DeclareLaunchArgument("localization", default_value="ukf",
+                              description="ukf (ftl_localization) or pose_estimator (B0)."),
+        DeclareLaunchArgument("method", default_value="m0",
+                              description="m0 (cascade, path from the GNSS of the vehicle ahead) "
+                                          "or m1 (single path built by the first tractor)."),
         DeclareLaunchArgument("road_follow", default_value="true",
                               description="false when another node drives the leader "
                                           "(the route_driver of the experiments)."),
