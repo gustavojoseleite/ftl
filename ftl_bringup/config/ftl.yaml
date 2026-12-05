@@ -24,6 +24,11 @@
     datum_lat: -20.9494         # o mesmo `datum` do gnss_odometry: o caminho cai no `ftl_map`
     datum_lon: -48.4794
     min_spacing: 0.3            # m: um fix mais perto que isto do último não entra (m0, parado)
+    # m1: janelas do CCMA em pontos. Com um fix por segundo (~3 m entre pontos a 10,8 km/h),
+    # (2, 1) alcança ~±6 m, o mesmo que (5, 3) alcançava com 1 ponto/m; (5, 3) a 3 m achatava a
+    # curva (o caminho sozinho cortava 0,13 m, contra 0,06 m com (2, 1)).
+    w_ma: 2
+    w_cc: 1
 
 /**/follower:                   # cada seguidor (o trail_follower, igual em m0 e m1)
   ros__parameters:

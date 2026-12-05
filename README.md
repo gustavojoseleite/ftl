@@ -260,8 +260,11 @@ veículo da frente. Quem monta e quem segue o quê vem de `ftl_bringup.methods.p
   - **Sem ré.** Um fix mais de `max_back` (0,5 m) atrás do último aceito, no rumo que o líder
     vinha tendo, fica fora; um salto maior que `max_jump` (10 m) recomeça o caminho.
   - **CCMA** (`ccma.py`), a Eq. 2.12 da monografia (Steinecker e Wuensche, 2023): média móvel
-    gaussiana (`w_ma`, 5 pontos de cada lado) e a correção de curvatura que devolve cada ponto ao
-    raio original, com uma segunda média sobre as correções (`w_cc`, 3 pontos). É incremental: um
+    gaussiana (`w_ma` pontos de cada lado) e a correção de curvatura que devolve cada ponto ao
+    raio original, com uma segunda média sobre as correções (`w_cc` pontos). O padrão do nó é
+    (5, 3), pensado para ~1 ponto/m; com um fix por segundo (~3 m entre pontos) o `ftl.yaml` usa
+    (2, 1), o mesmo alcance de ~±6 m: com (5, 3) a 3 m o caminho sozinho cortava 0,13 m nas
+    curvas de 90°, contra 0,06 m com (2, 1). É incremental: um
     ponto corrigido fica final quando chegaram os `w_ma + w_cc + 1` pontos seguintes. O caminho
     publicado são os pontos finais mais os amostrados que ainda esperam a correção.
 - **Seguidor** (`trail_follower.py`). O mesmo *pure pursuit* e a mesma lei de velocidade da B0, com
