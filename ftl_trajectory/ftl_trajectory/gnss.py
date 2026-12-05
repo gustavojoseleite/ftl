@@ -11,7 +11,8 @@ mediria.
 - ``antenna_point``: a antena projetada no plano, a partir da base e da atitude;
 - ``chord_yaw``: o rumo da corda entre dois fixes, que é o rumo que o GNSS sozinho dá;
 - ``FixHistory``: os dois últimos fixes de um veículo, para a velocidade e a idade do último;
-- ``RawTrail``: o caminho do m0, os fixes como chegam, sem os que repetem o último parado.
+- ``RawTrail``: o caminho do m0, os fixes como chegam, sem os que repetem o último parado;
+- ``ChordHeading``: o rumo pela corda entre fixes afastados, desconhecido até haver uma.
 """
 
 import math
@@ -113,3 +114,28 @@ class RawTrail:
             return False
         self.points.append((float(x), float(y)))
         return True
+
+
+class ChordHeading:
+    """
+    O rumo de um veículo pela corda entre fixes, só quando a corda é longa o bastante.
+
+    Parado, o fix oscila alguns centímetros, e a corda entre dois desses fixes aponta para
+    qualquer lado. O rumo só passa a valer quando o veículo andou ``min_chord`` desde o fix de
+    referência; até lá ``yaw`` é ``None``.
+    """
+
+    def __init__(self, min_chord=0.5):
+        """Guarda o comprimento mínimo da corda, em m."""
+        self.min_chord = min_chord
+        self.reference = None
+        self.yaw = None
+
+    def update(self, x, y):
+        """Recebe um fix e devolve o rumo, em rad, ou ``None`` enquanto ele não é conhecido."""
+        if self.reference is None:
+            self.reference = (x, y)
+        elif math.dist(self.reference, (x, y)) >= self.min_chord:
+            self.yaw = chord_yaw(self.reference, (x, y))
+            self.reference = (x, y)
+        return self.yaw

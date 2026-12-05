@@ -86,3 +86,14 @@ def test_command_advances_the_vehicle_ahead_by_its_age():
     _, _, gap, _ = command(path, (20.0, 0.0, 0.0, 2.0), (29.0, 0.0, 0.0, 2.0), {}, params, 2.0,
                            0.05)
     assert gap == pytest.approx(9.0)
+
+
+def test_chord_heading_ignores_the_jitter_of_a_vehicle_standing_still():
+    from ftl_trajectory.gnss import ChordHeading
+    heading = ChordHeading(0.5)
+    assert heading.update(0.0, 0.0) is None
+    assert heading.update(0.02, -0.01) is None  # ruído parado: ainda sem rumo
+    assert heading.update(-0.01, 0.015) is None
+    assert heading.update(-3.0, 0.0) == pytest.approx(math.pi)  # arrancou para oeste
+    assert heading.update(-3.2, 0.0) == pytest.approx(math.pi)  # corda curta: mantém
+    assert heading.update(-3.0, 3.0) == pytest.approx(math.atan2(3.0, 0.0))

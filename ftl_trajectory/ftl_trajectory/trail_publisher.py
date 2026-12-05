@@ -13,25 +13,26 @@ veículo mediu.
   último, para o ruído de um veículo parado não virar caminho.
 - **m1, ``smooth: true``.** Roda só no primeiro trator, com ``source`` = o líder: os fixes passam
   pela amostragem adaptativa (``AdaptiveSampler``) e pelo CCMA (``Ccma``), uma vez só (D9), e
-  todos os tratores seguem esse caminho. O rumo da amostragem é o da corda entre o fix anterior e
-  o atual (``gnss.chord_yaw``). O trilho publicado são os pontos corrigidos finais seguidos dos
+  todos os tratores seguem esse caminho. O rumo da amostragem é o da corda entre fixes a
+  ``min_chord`` (0,5 m) ou mais um do outro (``gnss.ChordHeading``); parado, o ruído do fix não
+  dá rumo. O trilho publicado são os pontos corrigidos finais seguidos dos
   pontos amostrados que ainda não têm correção final; os finais nunca mudam.
 
 No m1, um salto maior que ``max_jump`` (10 m) entre dois fixes recomeça o caminho, e um fix mais
-de ``max_back`` (0,5 m) atrás do último aceito, no rumo da corda, fica de fora: o líder não anda
-de ré.
+de ``max_back`` (0,5 m) atrás do último aceito, no rumo que o líder vinha tendo, fica de fora: o
+líder não anda de ré. Enquanto o rumo não é conhecido, nenhum fix é tido como recuo.
 
 Parâmetros: ``source`` (namespace do veículo, obrigatório), ``smooth`` (``true``),
-``min_spacing`` (0,3 m), ``datum_lat`` e ``datum_lon``, ``map_frame`` (``ftl_map``), ``d_base``
-(1,0 m), ``d_min`` (0,25 m), ``dpsi_max_deg`` (3,0°), ``w_ma`` (5 pontos), ``w_cc`` (3 pontos),
-``max_jump`` (10 m), ``max_back`` (0,5 m) e ``rate`` (5 Hz).
+``min_spacing`` (0,3 m), ``min_chord`` (0,5 m), ``datum_lat`` e ``datum_lon``, ``map_frame``
+(``ftl_map``), ``d_base`` (1,0 m), ``d_min`` (0,25 m), ``dpsi_max_deg`` (3,0°), ``w_ma``
+(5 pontos), ``w_cc`` (3 pontos), ``max_jump`` (10 m), ``max_back`` (0,5 m) e ``rate`` (5 Hz).
 """
 
 import math
 
 from ftl_follower_pure_pursuit.geo import LocalFrame
 from ftl_trajectory.ccma import Ccma
-from ftl_trajectory.gnss import chord_yaw, fix_point, RawTrail
+from ftl_trajectory.gnss import ChordHeading, fix_point, RawTrail
 from ftl_trajectory.sampling import AdaptiveSampler, behind
 from geometry_msgs.msg import PoseStamped
 from nav_msgs.msg import Path
@@ -69,7 +70,7 @@ class TrailPublisher(Node):
         self.max_jump = param('max_jump', 10.0)
         self.max_back = param('max_back', 0.5)
         self.last = self.anchor = None
-        self.yaw = 0.0
+        self.heading = ChordHeading(param('min_chord', 0.5))
         self.publisher = self.create_publisher(Path, 'ftl/trail', 10)
         self.create_subscription(NavSatFix, f"{source.rstrip('/')}/gnss/fix", self._on_fix, 10)
         self.create_timer(1.0 / param('rate', 5.0), self._publish)
@@ -88,16 +89,18 @@ class TrailPublisher(Node):
                                    'o caminho recomeça')
             self.sampler, self.filter = self.make_sampler(), self.make_filter()
             self.anchor = None
-        # O recuo é medido no rumo que o líder vinha tendo, antes deste fix.
-        if self.anchor is not None and behind(self.anchor, *here, self.yaw, self.max_back):
+            self.heading = ChordHeading(self.heading.min_chord)
+        # O recuo é medido no rumo que o líder vinha tendo, antes deste fix; sem rumo conhecido
+        # (parado na partida), não há como dizer o que é recuo.
+        yaw = self.heading.yaw
+        if (self.anchor is not None and yaw is not None
+                and behind(self.anchor, *here, yaw, self.max_back)):
             self.get_logger().warn('fix atrás do último aceito; ficou fora do caminho',
                                    throttle_duration_sec=5.0)
             return
-        if self.last is not None and math.dist(self.last, here) > 1e-6:
-            self.yaw = chord_yaw(self.last, here)
-        self.last = here
-        self.anchor = here
-        if self.sampler.offer(*here, self.yaw):
+        self.last = self.anchor = here
+        yaw = self.heading.update(*here)
+        if self.sampler.offer(*here, 0.0 if yaw is None else yaw):
             self.filter.add(*here)
 
     def _points(self):

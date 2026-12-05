@@ -158,3 +158,12 @@ def test_follower_moves_on_the_gnss_trail(domain):
     assert moving, 'o seguidor não andou'
     assert all(abs(c.angular.z) < 0.05 for c in moving), 'esterçou fora de um caminho reto'
     assert math.isfinite(moving[-1].linear.x)
+
+
+def test_smoothed_trail_survives_jitter_before_moving_west(domain):
+    # Parado, o fix oscila; depois o líder arranca para oeste. O caminho tem de crescer para
+    # oeste em vez de recusar tudo como recuo (o rumo da oscilação apontava para qualquer lado).
+    points = [(0.02, 0.0), (0.0, 0.01), (0.03, -0.01), (0.0, 0.0)]
+    points += [(-3.0 * k, 0.0) for k in range(1, 16)]
+    got = _trail(domain, 'true', points)
+    assert got[-1][0] < -30.0, got
