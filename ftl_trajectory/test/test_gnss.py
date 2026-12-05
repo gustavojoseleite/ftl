@@ -99,17 +99,18 @@ def test_chord_heading_ignores_the_jitter_of_a_vehicle_standing_still():
     assert heading.update(-3.0, 3.0) == pytest.approx(math.atan2(3.0, 0.0))
 
 
-def test_base_path_is_the_antenna_path_moved_back_along_the_tangent():
-    from ftl_trajectory.gnss import to_base_path
-    line = [(float(k), 0.0) for k in range(5)]
-    assert to_base_path(line, 1.0) == pytest.approx([(k - 1.0, 0.0) for k in range(5)])
-    # Num arco de raio 10 m, a base fica dentro: raio sqrt(10² - 1²) com o braço de 1 m.
-    arc = [(10 * math.sin(a), 10 - 10 * math.cos(a)) for a in [k * 0.05 for k in range(30)]]
-    base = to_base_path(arc, 1.0)
-    for x, y in base[1:-1]:
-        assert math.hypot(x, y - 10.0) == pytest.approx(math.sqrt(99.0), abs=0.01)
-    # E a antena 1 m à frente da base, no rumo tangente ao círculo da base, cai no arco.
-    x, y = base[10]
-    r = math.hypot(x, y - 10.0)
-    tx, ty = (y - 10.0) / -r, x / r  # tangente à esquerda (anti-horária) no círculo da base
-    assert math.hypot(x + tx, y + ty - 10.0) == pytest.approx(10.0, abs=0.01)
+def test_pure_pursuit_with_the_reference_ahead_of_the_rear_axle():
+    from ftl_trajectory.gnss import pure_pursuit_curvature
+    # Sem offset, é o clássico: alvo a 4 m adiante e 1 m à esquerda, κ = 2·1 / 17.
+    assert pure_pursuit_curvature(0.0, 0.0, 0.0, 4.0, 1.0) == pytest.approx(2.0 / 17.0)
+    # Com a antena d = 1,075 m à frente do eixo traseiro, num giro de raio R = 15 m: o centro de
+    # giro fica em (−d, R) e a antena descreve um círculo de raio sqrt(R² + d²). Um alvo nesse
+    # círculo dá κ = 1/R.
+    d, radius = 1.075, 15.0
+    r_a = math.hypot(radius, d)
+    start = math.atan2(0.0 - radius, 0.0 + d)  # ângulo da antena visto do centro de giro
+    angle = start + 0.4
+    tx, ty = -d + r_a * math.cos(angle), radius + r_a * math.sin(angle)
+    assert pure_pursuit_curvature(0.0, 0.0, 0.0, tx, ty, d) == pytest.approx(1.0 / radius)
+    # E a clássica, calculada da antena, esterça demais.
+    assert pure_pursuit_curvature(0.0, 0.0, 0.0, tx, ty) > 1.0 / radius

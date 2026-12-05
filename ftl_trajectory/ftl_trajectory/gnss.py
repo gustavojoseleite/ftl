@@ -13,7 +13,7 @@ mediria.
 - ``FixHistory``: os dois últimos fixes de um veículo, para a velocidade e a idade do último;
 - ``RawTrail``: o caminho do m0, os fixes como chegam, sem os que repetem o último parado;
 - ``ChordHeading``: o rumo pela corda entre fixes afastados, desconhecido até haver uma;
-- ``to_base_path``: o caminho de antenas recuado até a base do seguidor, para o *pure pursuit*.
+- ``pure_pursuit_curvature``: o *pure pursuit* com o ponto de referência na antena.
 """
 
 import math
@@ -142,50 +142,34 @@ class ChordHeading:
         return self.yaw
 
 
-def _curvature(a, b, c):
-    """Dá a curvatura com sinal (positiva à esquerda) do círculo por três pontos (Menger)."""
-    cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    product = math.dist(a, b) * math.dist(b, c) * math.dist(a, c)
-    return 0.0 if product < 1e-12 else 2.0 * cross / product
-
-
-def to_base_path(points, forward, left=0.0):
+def pure_pursuit_curvature(x, y, yaw, tx, ty, offset=0.0):
     """
-    Leva um caminho de antenas ao caminho por onde a base de quem o segue tem de passar.
+    Dá a curvatura do *pure pursuit* com o ponto de referência à frente do eixo traseiro.
 
-    O *pure pursuit* supõe que o ponto que segue o caminho é o que gira em torno do eixo traseiro,
-    a base; o caminho, porém, é de posições de antena. Numa curva de raio ``R`` (curvatura ``κ``),
-    um trator com a antena ``d`` à frente da base e a antena sobre o caminho tem a base num raio
-    menor, ``√(R² − d²)``, e o rumo dele faz um ângulo ``β`` com a tangente do caminho
-    (``sen β = d·κ``). A base fica, então, em
+    O *pure pursuit* clássico é escrito para o centro do eixo traseiro, o único ponto que anda no
+    rumo do veículo. Aqui o ponto de referência é a antena, ``offset`` metros à frente dele. Nos
+    eixos do veículo, com a origem na antena e o alvo em ``(xl, yl)``, o centro de giro fica na
+    linha do eixo traseiro, em ``(−d, R)``, e o alvo tem de estar no círculo que a antena descreve:
 
-        B = A − d·cos β·t + d·sen β·n
+        (xl + d)² + (yl − R)² = d² + R²   →   κ = 1/R = 2·yl / (L² + 2·d·xl)
 
-    com ``t`` a tangente e ``n`` a normal à esquerda do caminho em ``A``. Numa reta, é só recuar
-    ``d``. A parte lateral do braço (``left``) recua pela normal.
+    com ``L² = xl² + yl²``. Com ``d = 0`` é a fórmula clássica, ``κ = 2·yl / L²``.
 
     Args:
-        points: Os pontos ``(x, y)`` do caminho de antenas, em m.
-        forward: Quanto a antena está à frente da base, em m.
-        left: Quanto a antena está à esquerda da base, em m.
+        x: Posição do ponto de referência (a antena) em X, em m.
+        y: Posição do ponto de referência em Y, em m.
+        yaw: Rumo do veículo, em rad.
+        tx: Alvo em X, em m.
+        ty: Alvo em Y, em m.
+        offset: Distância do eixo traseiro ao ponto de referência, à frente, em m.
 
     Returns:
-        A lista de pontos do caminho da base.
+        A curvatura do eixo traseiro, em 1/m, positiva à esquerda.
     """
-    out = []
-    n = len(points)
-    for k, (x, y) in enumerate(points):
-        a, c = points[max(0, k - 1)], points[min(n - 1, k + 1)]
-        length = math.dist(a, c)
-        if length < 1e-9:
-            out.append((x, y))
-            continue
-        tx, ty = (c[0] - a[0]) / length, (c[1] - a[1]) / length
-        nx, ny = -ty, tx
-        kappa = _curvature(a, (x, y), c) if 0 < k < n - 1 else 0.0
-        sin_b = max(-1.0, min(1.0, forward * kappa))
-        cos_b = math.sqrt(1.0 - sin_b * sin_b)
-        bx = x - forward * cos_b * tx + forward * sin_b * nx - left * nx
-        by = y - forward * cos_b * ty + forward * sin_b * ny - left * ny
-        out.append((bx, by))
-    return out
+    dx, dy = tx - x, ty - y
+    xl = math.cos(yaw) * dx + math.sin(yaw) * dy
+    yl = -math.sin(yaw) * dx + math.cos(yaw) * dy
+    denominator = xl * xl + yl * yl + 2.0 * offset * xl
+    if denominator < 1e-6:
+        return 0.0
+    return 2.0 * yl / denominator

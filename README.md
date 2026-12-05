@@ -269,17 +269,20 @@ veículo da frente. Quem monta e quem segue o quê vem de `ftl_bringup.methods.p
     publicado são os pontos finais mais os amostrados que ainda esperam a correção.
 - **Seguidor** (`trail_follower.py`). O mesmo *pure pursuit* e a mesma lei de velocidade da B0, com
   os mesmos parâmetros (`/**/follower` do `ftl.yaml`).
-  - **O caminho da base.** O caminho é de antenas, mas o *pure pursuit* supõe que quem segue o
-    caminho é o ponto que gira em torno do eixo traseiro, a base. Com o braço da antena (TF
-    `base_footprint → gnss_link`), `gnss.to_base_path` dá por onde a base tem de passar para a
-    antena passar pelo caminho: numa reta, o braço para trás; numa curva de raio `R`, um pouco
-    para dentro (raio `√(R² − d²)`). O seguidor roda o *pure pursuit* da base (`ftl/state`, UKF)
-    nesse caminho. Fazer o *pure pursuit* da antena esterçava demais: na volta de teste do m1, o
-    corte de curva ficava em ~0,33 m em todos os tratores.
+  - **A antena, a referência do trator.** O seguidor compara com o caminho a própria antena: a
+    base do `ftl/state` (UKF) mais o braço da antena (TF `base_footprint → gnss_link`) girado pela
+    rolagem e arfagem da IMU, projetado no plano (`gnss.antenna_point`). É o mesmo tipo de ponto
+    que formou o caminho.
+  - **Pure pursuit na antena.** A fórmula clássica, `κ = 2·y / L²`, vale para o centro do eixo
+    traseiro, o único ponto que anda no rumo do trator. Com a referência na antena, `d` à frente
+    dele (1,075 m no trator), o centro de giro fica em `(−d, R)` nos eixos da antena, e o alvo
+    `(x, y)` no círculo da antena dá `κ = 2·y / (L² + 2·d·x)` (`gnss.pure_pursuit_curvature`;
+    `d` do TF). Com a fórmula clássica calculada da antena, o trator esterçava demais: na volta
+    de teste do m1 o corte de curva era ~0,33 m em todos os tratores, contra ~0,22 m com o termo.
   - **O veículo da frente pelo GNSS.** O último fix dele, projetado no caminho e avançado pela
     velocidade entre os dois últimos fixes durante a idade do fix (`gnss.FixHistory`), dá o
-    espaçamento, descontado o braço da antena deste trator. Sem fix por `ahead_stale_after`
-    (2,5 s), o trator para.
+    espaçamento até a antena deste trator. Sem fix por `ahead_stale_after` (2,5 s), o trator
+    para.
   - **Trava na rampa.** O comando nunca passa da velocidade medida mais `max_lead` (1 m/s). Sem
     essa trava, um trator com o controlador de tração atrasado na partida via o comando subir até
     11,1 m/s parado e arrancava a 40 km/h.
