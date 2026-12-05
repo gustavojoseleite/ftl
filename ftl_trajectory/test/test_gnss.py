@@ -97,3 +97,19 @@ def test_chord_heading_ignores_the_jitter_of_a_vehicle_standing_still():
     assert heading.update(-3.0, 0.0) == pytest.approx(math.pi)  # arrancou para oeste
     assert heading.update(-3.2, 0.0) == pytest.approx(math.pi)  # corda curta: mantém
     assert heading.update(-3.0, 3.0) == pytest.approx(math.atan2(3.0, 0.0))
+
+
+def test_base_path_is_the_antenna_path_moved_back_along_the_tangent():
+    from ftl_trajectory.gnss import to_base_path
+    line = [(float(k), 0.0) for k in range(5)]
+    assert to_base_path(line, 1.0) == pytest.approx([(k - 1.0, 0.0) for k in range(5)])
+    # Num arco de raio 10 m, a base fica dentro: raio sqrt(10² - 1²) com o braço de 1 m.
+    arc = [(10 * math.sin(a), 10 - 10 * math.cos(a)) for a in [k * 0.05 for k in range(30)]]
+    base = to_base_path(arc, 1.0)
+    for x, y in base[1:-1]:
+        assert math.hypot(x, y - 10.0) == pytest.approx(math.sqrt(99.0), abs=0.01)
+    # E a antena 1 m à frente da base, no rumo tangente ao círculo da base, cai no arco.
+    x, y = base[10]
+    r = math.hypot(x, y - 10.0)
+    tx, ty = (y - 10.0) / -r, x / r  # tangente à esquerda (anti-horária) no círculo da base
+    assert math.hypot(x + tx, y + ty - 10.0) == pytest.approx(10.0, abs=0.01)

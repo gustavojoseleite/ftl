@@ -9,16 +9,18 @@ velocidade da B0 (``ftl_follower_pure_pursuit.control``), com os mesmos parâmet
 caminho que ele recebe em ``trail``: no m0, o ``ftl/trail`` do próprio trator, feito do GNSS cru
 do veículo da frente; no m1, o caminho único que o primeiro trator monta do GNSS do líder.
 
-- **Onde ele está: a antena.** A base vem do ``ftl/state`` (o UKF do ``ftl_localization``); o braço
-  da antena, do TF ``base_footprint → gnss_link``, lido uma vez; a rolagem e a arfagem, do
-  ``imu/data``. ``gnss.antenna_point`` dá a antena projetada no plano, o mesmo ponto que formou o
-  caminho no veículo da frente.
+- **Onde ele está: a base, no caminho da base.** A base vem do ``ftl/state`` (o UKF do
+  ``ftl_localization``). O caminho é de antenas; com o braço da antena (TF ``base_footprint →
+  gnss_link``, lido uma vez), ``gnss.to_base_path`` dá por onde a base tem de passar para a
+  antena passar pelo caminho (na curva, um pouco para dentro), e o *pure pursuit* roda da base
+  nesse caminho: é a base que gira em torno do eixo traseiro, e fazer o *pure pursuit* da antena
+  esterçava demais nas curvas.
 - **Rumo, pelo caminho.** Esterça para um ponto do caminho a uma distância de visada adiante.
 - **Distância, pelo GNSS do veículo da frente.** O último fix dele, projetado no caminho e
   avançado pela velocidade entre os dois últimos fixes durante a idade do fix
-  (``gnss.FixHistory``), menos a projeção da antena deste trator. O fix chega a 1 Hz; passados
-  ``ahead_stale_after`` (2,5 s) sem fix, o trator para. Antes do começo e depois do fim do
-  caminho, a projeção segue o trecho da ponta.
+  (``gnss.FixHistory``), menos o braço da antena deste trator e a projeção da base dele. O fix
+  chega a 1 Hz; passados ``ahead_stale_after`` (2,5 s) sem fix, o trator para. Antes do começo e
+  depois do fim do caminho, a projeção segue o trecho da ponta.
 - **Rampa sem acúmulo (anti-windup).** O comando nunca passa da velocidade medida mais
   ``max_lead`` (1 m/s), e a rampa parte desse teto quando o comando anterior está acima dele.
   Sem a trava, com o veículo parado (o controlador de tração do T4 subiu 36 s atrasado numa volta
@@ -35,7 +37,7 @@ import math
 from ftl_follower_pure_pursuit.control import (clamp_curvature, gap_speed, lookahead,
                                                pure_pursuit_curvature, ramp)
 from ftl_follower_pure_pursuit.geo import LocalFrame
-from ftl_trajectory.gnss import antenna_point, fix_point, FixHistory
+from ftl_trajectory.gnss import fix_point, FixHistory, to_base_path
 from ftl_trajectory.path import SharedPath
 from geometry_msgs.msg import Twist
 from nav_msgs.msg import Odometry, Path
@@ -61,7 +63,7 @@ def _roll_pitch(q):
     return roll, pitch
 
 
-def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0):
+def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0, ahead_offset=0.0):
     """
     Calcula o comando de um ciclo do seguidor.
 
@@ -77,6 +79,8 @@ def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0):
         dt: Período do ciclo, em s.
         ahead_age: Idade, em s, da posição do veículo da frente; ela é avançada ao longo do
             trilho pela velocidade dele durante esse tempo.
+        ahead_offset: Metros descontados do comprimento de arco do veículo da frente (o braço da
+            antena, quando ele é medido na antena e este veículo na base).
 
     Returns:
         ``(v, ômega, gap, lateral)``: velocidade e velocidade angular comandadas, o espaçamento
@@ -86,7 +90,7 @@ def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0):
     s, lateral = path.project(x, y, hints.get('me'))
     s_ahead, _ = path.project(ahead[0], ahead[1], hints.get('ahead'))
     hints['me'], hints['ahead'] = s, s_ahead
-    gap = s_ahead + ahead[3] * ahead_age - s
+    gap = s_ahead + ahead[3] * ahead_age - ahead_offset - s
     target = gap_speed(ahead[3], gap, params['gap'], params['k_gap'], params['v_max'],
                        params['min_gap'])
     ceiling = max(0.0, v_meas) + params['max_lead']
@@ -122,6 +126,7 @@ class TrailFollower(Node):
         self.gnss_frame = self.declare_parameter('gnss_frame', 'gnss_link').value
         self.dt = 1.0 / self.declare_parameter('rate', 20.0).value
         self.path = None
+        self.points = None
         self.me = None
         self.me_t = self.imu_t = None
         self.attitude = (0.0, 0.0)
@@ -171,9 +176,17 @@ class TrailFollower(Node):
                                                             msg.longitude))
 
     def _on_trail(self, msg):
-        path = SharedPath((p.pose.position.x, p.pose.position.y) for p in msg.poses)
-        if len(path) >= 2:
-            self.path = path
+        points = [(p.pose.position.x, p.pose.position.y) for p in msg.poses]
+        if len(points) >= 2:
+            self.points = points
+            self.path = None  # refeito no próximo ciclo, recuado até a base
+
+    def _base_path(self):
+        if self.path is None and self.points is not None and self.lever is not None:
+            path = SharedPath(to_base_path(self.points, self.lever[0], self.lever[1]))
+            if len(path) >= 2:
+                self.path = path
+        return self.path
 
     def _fresh(self, t, now, limit):
         return t is not None and (now - t).nanoseconds * 1e-9 < limit
@@ -184,7 +197,7 @@ class TrailFollower(Node):
     def _tick(self):
         now = self.get_clock().now()
         age = self._ahead_age(now)
-        ready = (self.path is not None and self.lever is not None
+        ready = (self.lever is not None and self._base_path() is not None
                  and self._fresh(self.me_t, now, self.stale_after)
                  and self._fresh(self.imu_t, now, self.stale_after)
                  and age is not None and age < self.ahead_stale_after
@@ -194,12 +207,11 @@ class TrailFollower(Node):
                 self.v = 0.0
                 self.cmd.publish(Twist())
             return
-        x, y, yaw, speed = self.me
-        me = (*antenna_point(x, y, *self.attitude, yaw, self.lever), yaw, speed)
         _, ax, ay = self.fixes.last
         ahead = (ax, ay, 0.0, self.fixes.speed)
-        self.v, omega, gap, lateral = command(self.path, me, ahead, self.hints, self.params,
-                                              self.v, self.dt, ahead_age=max(0.0, age))
+        self.v, omega, gap, lateral = command(self.path, self.me, ahead, self.hints, self.params,
+                                              self.v, self.dt, ahead_age=max(0.0, age),
+                                              ahead_offset=self.lever[0])
         out = Twist()
         out.linear.x, out.angular.z = self.v, omega
         self.cmd.publish(out)

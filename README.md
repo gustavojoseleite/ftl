@@ -269,13 +269,17 @@ veículo da frente. Quem monta e quem segue o quê vem de `ftl_bringup.methods.p
     publicado são os pontos finais mais os amostrados que ainda esperam a correção.
 - **Seguidor** (`trail_follower.py`). O mesmo *pure pursuit* e a mesma lei de velocidade da B0, com
   os mesmos parâmetros (`/**/follower` do `ftl.yaml`).
-  - **A antena do seguidor.** Ele compara com o caminho a própria antena: a base do `ftl/state`
-    (UKF), mais o braço da antena (TF `base_footprint → gnss_link`) girado pela rolagem e arfagem
-    da IMU, projetado no plano (`gnss.antenna_point`). É o ponto que o GNSS dele mediria, o mesmo
-    tipo de ponto que formou o caminho.
+  - **O caminho da base.** O caminho é de antenas, mas o *pure pursuit* supõe que quem segue o
+    caminho é o ponto que gira em torno do eixo traseiro, a base. Com o braço da antena (TF
+    `base_footprint → gnss_link`), `gnss.to_base_path` dá por onde a base tem de passar para a
+    antena passar pelo caminho: numa reta, o braço para trás; numa curva de raio `R`, um pouco
+    para dentro (raio `√(R² − d²)`). O seguidor roda o *pure pursuit* da base (`ftl/state`, UKF)
+    nesse caminho. Fazer o *pure pursuit* da antena esterçava demais: na volta de teste do m1, o
+    corte de curva ficava em ~0,33 m em todos os tratores.
   - **O veículo da frente pelo GNSS.** O último fix dele, projetado no caminho e avançado pela
     velocidade entre os dois últimos fixes durante a idade do fix (`gnss.FixHistory`), dá o
-    espaçamento. Sem fix por `ahead_stale_after` (2,5 s), o trator para.
+    espaçamento, descontado o braço da antena deste trator. Sem fix por `ahead_stale_after`
+    (2,5 s), o trator para.
   - **Trava na rampa.** O comando nunca passa da velocidade medida mais `max_lead` (1 m/s). Sem
     essa trava, um trator com o controlador de tração atrasado na partida via o comando subir até
     11,1 m/s parado e arrancava a 40 km/h.

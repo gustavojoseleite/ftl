@@ -12,7 +12,8 @@ mediria.
 - ``chord_yaw``: o rumo da corda entre dois fixes, que é o rumo que o GNSS sozinho dá;
 - ``FixHistory``: os dois últimos fixes de um veículo, para a velocidade e a idade do último;
 - ``RawTrail``: o caminho do m0, os fixes como chegam, sem os que repetem o último parado;
-- ``ChordHeading``: o rumo pela corda entre fixes afastados, desconhecido até haver uma.
+- ``ChordHeading``: o rumo pela corda entre fixes afastados, desconhecido até haver uma;
+- ``to_base_path``: o caminho de antenas recuado até a base do seguidor, para o *pure pursuit*.
 """
 
 import math
@@ -139,3 +140,52 @@ class ChordHeading:
             self.yaw = chord_yaw(self.reference, (x, y))
             self.reference = (x, y)
         return self.yaw
+
+
+def _curvature(a, b, c):
+    """Dá a curvatura com sinal (positiva à esquerda) do círculo por três pontos (Menger)."""
+    cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    product = math.dist(a, b) * math.dist(b, c) * math.dist(a, c)
+    return 0.0 if product < 1e-12 else 2.0 * cross / product
+
+
+def to_base_path(points, forward, left=0.0):
+    """
+    Leva um caminho de antenas ao caminho por onde a base de quem o segue tem de passar.
+
+    O *pure pursuit* supõe que o ponto que segue o caminho é o que gira em torno do eixo traseiro,
+    a base; o caminho, porém, é de posições de antena. Numa curva de raio ``R`` (curvatura ``κ``),
+    um trator com a antena ``d`` à frente da base e a antena sobre o caminho tem a base num raio
+    menor, ``√(R² − d²)``, e o rumo dele faz um ângulo ``β`` com a tangente do caminho
+    (``sen β = d·κ``). A base fica, então, em
+
+        B = A − d·cos β·t + d·sen β·n
+
+    com ``t`` a tangente e ``n`` a normal à esquerda do caminho em ``A``. Numa reta, é só recuar
+    ``d``. A parte lateral do braço (``left``) recua pela normal.
+
+    Args:
+        points: Os pontos ``(x, y)`` do caminho de antenas, em m.
+        forward: Quanto a antena está à frente da base, em m.
+        left: Quanto a antena está à esquerda da base, em m.
+
+    Returns:
+        A lista de pontos do caminho da base.
+    """
+    out = []
+    n = len(points)
+    for k, (x, y) in enumerate(points):
+        a, c = points[max(0, k - 1)], points[min(n - 1, k + 1)]
+        length = math.dist(a, c)
+        if length < 1e-9:
+            out.append((x, y))
+            continue
+        tx, ty = (c[0] - a[0]) / length, (c[1] - a[1]) / length
+        nx, ny = -ty, tx
+        kappa = _curvature(a, (x, y), c) if 0 < k < n - 1 else 0.0
+        sin_b = max(-1.0, min(1.0, forward * kappa))
+        cos_b = math.sqrt(1.0 - sin_b * sin_b)
+        bx = x - forward * cos_b * tx + forward * sin_b * nx - left * nx
+        by = y - forward * cos_b * ty + forward * sin_b * ny - left * ny
+        out.append((bx, by))
+    return out
