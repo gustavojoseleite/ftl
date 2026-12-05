@@ -1,38 +1,39 @@
 #!/bin/bash
-# Abre um caso da campanha comparativa para assistir, com o cliente gráfico do Gazebo e/ou o RViz.
+# Abre um caso (método, mundo, condição dos sensores) para assistir, com o cliente gráfico do
+# Gazebo e/ou o RViz.
 # É uma execução à parte: não grava bag, não entra na análise, e as janelas deixam a simulação
 # mais lenta, sem mudar o comportamento, porque o controle anda no tempo simulado.
 # Uso, na raiz do workspace e com tela:
 #   docker/run.sh --name sim-gui bash -lc "/workspace/src/ftl/docs/experimentos/gazebo-gui.sh \
-#     <caso> <mundo> <condição> [semente] [alvo]"
-# por exemplo `gazebo-gui.sh e1 90 c0`: caso b0 ou e1, mundo 90, 60 ou 30, condição c0 ou field,
-# semente 1 (padrão), alvo da câmera tractor_3 (padrão; `none` deixa a câmera livre).
+#     <método> <mundo> <condição> [semente] [alvo]"
+# por exemplo `gazebo-gui.sh m1 90 sensores_ideais`: método m0 (cascata) ou m1 (caminho único),
+# mundo 90, 60 ou 30, condição sensores_ideais ou sensores_campo, semente 1 (padrão), alvo da
+# câmera tractor_3 (padrão; `none` deixa a câmera livre). Os nomes estão no README, seção "Nomes".
 # VIEW escolhe as janelas: gazebo (padrão), rviz (o Gazebo sem janela e o RViz com o layout do
 # ftl_viz: vista de cima, desvio de cada trator em relação ao caminho da pickup e tabela; sem o
 # cliente gráfico do Gazebo, que é o que mais pesa no RTF) ou ambos (Gazebo e RViz); layout vale
 # como rviz. Por exemplo
 #   docker/run.sh --name sim-gui bash -lc "VIEW=rviz /workspace/src/ftl/docs/experimentos/\
-#     gazebo-gui.sh e1 90 c0"
+#     gazebo-gui.sh m1 90 sensores_ideais"
 # VIZ_ARGS vai direto para o viz.launch.py, por exemplo VIZ_ARGS="rviz:=false" (só o nó).
 # Para fechar: docker stop sim-gui (fechar só a janela não para a simulação).
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail
-case=${1:?caso: b0 ou e1}; world=${2:?mundo: 90, 60 ou 30}; cond=${3:?condição: c0 ou field}
+method=${1:?método: m0 ou m1}; world=${2:?mundo: 90, 60 ou 30}
+cond=${3:?condição: sensores_ideais ou sensores_campo}
 seed=${4:-1}; target=${5:-tractor_3}
 view=${VIEW:-gazebo}
 case $view in gazebo|ambos) gui=true ;; rviz|layout) gui=false ;;
   *) echo "VIEW desconhecida: $view (gazebo, rviz, ambos ou layout)" >&2; exit 2 ;; esac
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-77} GZ_PARTITION=gui_$RANDOM
-# Os mesmos parâmetros do comparativa.sh.
+case $method in m0|m1) ;; *) echo "método desconhecido: $method (m0 ou m1)" >&2; exit 2 ;; esac
+case $cond in sensores_ideais|sensores_campo) ;;
+  *) echo "condição desconhecida: $cond (sensores_ideais ou sensores_campo)" >&2; exit 2 ;; esac
+# Os mesmos parâmetros do metodos.sh.
 set="world=citrus_farm_${world}.sdf convoy.followers=4 route.enabled=true route.cruise_kmh=10.8"
 set+=" sensors.camera_mount=single sensors.profile=nominal degradation.seed=${seed} gui=${gui}"
-[[ $cond == field ]] && set+=' degradation.imu=mems degradation.odometry=field'
-case $case in
-  b0) set+=' ftl.localization=pose_estimator ftl.follower=pure_pursuit' ;;
-  e1) set+=' ftl.localization=ukf ftl.follower=trail' ;;
-  *) echo "caso desconhecido: $case" >&2; exit 2 ;;
-esac
-out=/workspace/experiments/tmp/gui_${case}_p${world}_${cond}
+set+=" ftl.method=${method} sensors.condition=${cond}"
+out=/workspace/experiments/tmp/gui_${method}_p${world}_${cond}
 mkdir -p "$out"
 ros2 launch ftl_bringup experiment.launch.py scenario:=single_120 output:="$out" set:="$set" &
 launch=$!

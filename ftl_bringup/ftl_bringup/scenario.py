@@ -64,6 +64,9 @@ SCHEMA = [
          effect='Perfil de GNSS e IMU do simulador.'),
     _key('sensors.camera_mount', 'single', choices=['single', 'dual'],
          effect='Uma câmera de 120 graus ou duas de 90.'),
+    _key('sensors.condition', 'sensores_ideais', choices=['sensores_ideais', 'sensores_campo'],
+         effect='Condição dos sensores: `sensores_campo` liga a IMU `mems` e a odometria `field` '
+                'quando essas degradações não foram dadas.'),
     _key('sensors.tag_family', '36h11', effect='Família das tags AprilTag.'),
     _key('sensors.tag_size', 0.5, 'float', 0.1, 2.0, unit='m', effect='Lado da tag.'),
     _key('degradation.gnss', '', choices=_profiles('gnss'),
@@ -88,10 +91,12 @@ SCHEMA = [
          effect='Velocidade de cruzeiro do líder nas retas.'),
     _key('route.a_lat', 1.0, 'float', 0.2, 3.0, unit='m/s²',
          effect='Aceleração lateral máxima nas curvas; limita a velocidade nelas.'),
-    _key('ftl.localization', 'pose_estimator', choices=['pose_estimator', 'ukf'],
-         effect='Localização de cada veículo: o `pose_estimator` da B0 ou o UKF.'),
-    _key('ftl.follower', 'pure_pursuit', choices=['pure_pursuit', 'trail'],
-         effect='Seguidor: o da B0, no rastro do veículo da frente, ou o do trilho único.'),
+    _key('ftl.localization', 'ukf', choices=['ukf', 'pose_estimator'],
+         effect='Localização de cada veículo: o UKF do `robot_localization` ou o '
+                '`pose_estimator` da B0.'),
+    _key('ftl.method', 'm0', choices=['m0', 'm1'],
+         effect='Método: m0, caminho em cascata pelo GNSS do veículo da frente, ou m1, caminho '
+                'único que o T1 monta do GNSS do líder.'),
     _key('ftl.params_file', '',
          effect='Parâmetros dos nós do FTL; vazio usa o `ftl.yaml` padrão.'),
 ]
@@ -182,6 +187,11 @@ def resolve(preset, overrides=None):
         for parent in parents:
             node = node.setdefault(parent, {})
         node[leaf] = value
+    if config['sensors']['condition'] == 'sensores_campo':
+        # A condição de campo: IMU MEMS e odometria com escala e patinagem, se não foram dadas.
+        for sensor, profile in (('imu', 'mems'), ('odometry', 'field')):
+            if not config['degradation'][sensor]:
+                config['degradation'][sensor] = profile
     if config['route']['enabled']:
         name = Path(config['world']).stem
         if name not in routes.ROUTES:
@@ -239,7 +249,7 @@ def ftl_arguments(config):
     args = {'use_sim_time': 'true', 'leader': config['convoy']['leader'],
             'followers': str(config['convoy']['followers']),
             'localization': config['ftl']['localization'],
-            'follower': config['ftl']['follower'],
+            'method': config['ftl']['method'],
             'road_follow': 'false' if config['route']['enabled'] else 'true'}
     if config['ftl']['params_file']:
         args['params_file'] = config['ftl']['params_file']

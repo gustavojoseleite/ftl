@@ -21,9 +21,38 @@ ftl_localization/ o UKF por veículo (robot_localization): publica o ftl/state, 
 ftl_msgs/         as mensagens que ligam os módulos da solução
 ftl_route_driver/ o motorista roteirizado do líder: percorre a rota do mundo sozinho
 ftl_template/     o pacote modelo: copie-o para começar um pacote novo
-ftl_trajectory/   o trilho único: amostragem adaptativa, CCMA, publicador e seguidor do trilho
+ftl_trajectory/   o caminho pelo GNSS (m0 cru, m1 com amostragem e CCMA) e o seguidor dos dois métodos
 ftl_viz/          o comboio no RViz, ao vivo e pelo bag: desvio de cada trator em relação à pickup
 ```
+
+## Nomes
+
+Os nomes que os scripts, as chaves do cenário e os rótulos das campanhas usam:
+
+| Nome | O que é |
+|------|---------|
+| `m0` | Método em cascata, o problema do corte de curva: o T1 segue o caminho feito do `gnss/fix` cru da pickup, o T2 o do `gnss/fix` do T1, e assim por diante. O erro de um trator vira o caminho do seguinte. |
+| `m1` | Método do caminho único, a prévia da proposta: o T1 recebe o `gnss/fix` cru da pickup, da mesma forma, amostra e suaviza (CCMA) uma vez, e todos os tratores seguem esse caminho. |
+| `sensores_ideais` | Perfil `nominal` do simulador: GNSS RTK a 1 Hz (2 cm), IMU sem ruído, odometria sem degradação. |
+| `sensores_campo` | O de cima mais a IMU `mems` e a odometria `field` (escala de 2 % e patinagem de 10 % por 2 s a cada ~60 s). |
+| `e1`, `e2`, … | Experimentos: cada um é um cenário de rodadas (mundos, configurações do FTL, condições de sensores) descrito em `docs/experimentos/`. Não nomeiam método. |
+
+**O que é igual nos dois métodos.** O mesmo mundo, os mesmos sensores e sementes, a posição própria
+de cada veículo pelo `robot_localization` (o UKF do `ftl_localization`), o GNSS a 1 Hz e o mesmo
+seguidor (`trail_follower`, com a trava na rampa). Só muda quem monta o caminho e de qual GNSS. Em
+nenhum dos dois a posição do veículo da frente é estimada: o caminho e o espaçamento vêm do
+`gnss/fix` cru dele.
+
+**Os nomes das campanhas v1–v3**, que ficam como foram gravadas:
+
+| Antes | O que era | Mais perto de |
+|-------|-----------|---------------|
+| B0 | `pose_estimator` em todo veículo e o rastro do `ftl/state` estimado do veículo da frente | `m0` |
+| E1 | UKF em todo veículo e o trilho único montado do `ftl/state` estimado do líder | `m1` |
+| c0 | perfil `nominal`, sem degradação | `sensores_ideais` |
+| field | IMU `mems` e odometria `field` | `sensores_campo` |
+
+O E1 antigo era um método, e por isso virou `m1`: `e1` agora é o primeiro experimento.
 
 ## Pacotes novos
 
@@ -202,39 +231,54 @@ A velocidade do precedente vem do `ftl/state`, como se chegasse pelo rádio. A z
 A B0 é comparada com as soluções seguintes como diz a seção 8.4 do plano: os mesmos cenários e as
 mesmas sementes, o caminho estimado de cada veículo e as tabelas pareadas.
 
-## ftl_trajectory: o trilho único do comboio
+Nas campanhas v1–v3 a B0 foi o caso em cascata. A partir da v4 esse papel é do `m0` (seção
+"Nomes"), que usa o mesmo seguidor e a mesma localização do `m1`. O pacote fica no repositório
+pelo `pose_estimator` (`localization:=pose_estimator`) e pelas leis de controle, que o
+`trail_follower` importa.
 
-O gerenciador de trajetória da monografia (seção 4.3), na forma da proposta inicial do artigo
-(plano, seção 8.7, F6.1). O primeiro trator é quem percebe o líder: o `trail_publisher`, no
-namespace dele, lê o `ftl/state` do líder, monta o vetor de *waypoints* e o publica suavizado uma
-vez só (D9) em `ftl/trail` (`nav_msgs/Path`). Todos os tratores rodam o `trail_follower`, que
-esterça pelo trilho e mede a distância pelo veículo da frente.
+## ftl_trajectory: o caminho do comboio pelo GNSS
 
-- **Amostragem espacial adaptativa** (`sampling.py`). Um ponto entra quando o líder andou `d_base`
-  (1,0 m) desde o último, ou quando o rumo mudou `dpsi_max_deg` (3,0°) e ele andou `d_min`
-  (0,25 m). Numa curva de raio `R`, o espaçamento é `max(d_min, min(d_base, R · dpsi_max))`: a
-  densidade cresce com a curvatura, de 1 ponto/m nas retas a 4 pontos/m nas curvas fechadas.
-  Parado, o vetor não cresce.
-- **Sem ré.** Uma posição do líder mais de `max_back` (0,5 m) atrás da última aceita, no rumo
-  dele, fica fora do trilho. Na arrancada o UKF às vezes faz a estimativa recuar alguns metros, e
-  sem esse corte o trilho dobrava sobre si mesmo e prendia o primeiro trator na dobra.
-- **CCMA** (`ccma.py`), a Eq. 2.12 da monografia (Steinecker e Wuensche, 2023): média móvel
-  gaussiana (`w_ma`, 5 pontos de cada lado) e a correção de curvatura que devolve cada ponto ao
-  raio original, com uma segunda média sobre as correções (`w_cc`, 3 pontos). É incremental: um
-  ponto corrigido fica final quando chegaram os `w_ma + w_cc + 1` pontos seguintes, e nunca mais
-  muda. O trilho publicado são os pontos finais mais os amostrados que ainda esperam a correção,
-  na ponta junto ao líder.
-- **Seguidor** (`trail_follower.py`). O mesmo *pure pursuit* e a mesma lei de velocidade da B0,
-  com os mesmos parâmetros (`/**/follower` do `ftl.yaml`). O alvo do *pure pursuit* é o ponto do
-  trilho a uma distância de visada adiante; o espaçamento é a diferença entre os comprimentos de
-  arco do veículo da frente e deste, projetados no trilho. Antes do começo e depois do fim do
-  trilho, a projeção segue o trecho da ponta. Publica `cmd_vel`, `ftl/gap` e `ftl/cross_track`,
-  como a B0. Uma diferença: o comando nunca passa da velocidade medida mais `max_lead` (1 m/s).
-  Sem essa trava, um trator com o controlador de tração atrasado na partida via o comando subir
-  até 11,1 m/s parado e arrancava a 40 km/h.
-- **A escolha**: o argumento `follower:=trail` do `ftl.launch.py` (padrão `pure_pursuit`, a B0)
-  ou a chave `ftl.follower=trail` do cenário. O E1 do artigo é `ftl.localization=ukf
-  ftl.follower=trail`.
+O gerenciador de trajetória da monografia (seção 4.3), nos dois métodos. O `trail_publisher` monta o
+caminho a partir do `gnss/fix` cru de um veículo e o publica em `ftl/trail` (`nav_msgs/Path`, no
+`ftl_map`); o `trail_follower`, igual nos dois métodos, segue um caminho e guarda a distância do
+veículo da frente. Quem monta e quem segue o quê vem de `ftl_bringup.methods.plan`:
+
+| | `trail_publisher` | `trail_follower` de cada trator segue |
+|---|---|---|
+| `m0` | em cada trator, `source` = o veículo da frente, `smooth: false` | o próprio `ftl/trail` |
+| `m1` | só no T1, `source` = a pickup, `smooth: true` | o `ftl/trail` do T1 |
+
+- **Do fix ao caminho.** Cada fix vira metros no `ftl_map` pelo mesmo `datum` e pela mesma conversão
+  do `gnss_odometry` (`gnss.fix_point`), na antena. Nada é estimado.
+- **m0, cru** (`smooth: false`). Os fixes como chegam, menos os que ficam a menos de `min_spacing`
+  (0,3 m) do último, para o ruído de um veículo parado não virar caminho. A 1 Hz e 3 m/s, um ponto
+  a cada ~3 m.
+- **m1, amostrado e suavizado** (`smooth: true`).
+  - **Amostragem espacial adaptativa** (`sampling.py`). Um ponto entra quando o líder andou
+    `d_base` (1,0 m) desde o último, ou quando o rumo mudou `dpsi_max_deg` (3,0°) e ele andou
+    `d_min` (0,25 m). O rumo é o da corda entre o fix anterior e o atual (`gnss.chord_yaw`).
+  - **Sem ré.** Um fix mais de `max_back` (0,5 m) atrás do último aceito, no rumo que o líder
+    vinha tendo, fica fora; um salto maior que `max_jump` (10 m) recomeça o caminho.
+  - **CCMA** (`ccma.py`), a Eq. 2.12 da monografia (Steinecker e Wuensche, 2023): média móvel
+    gaussiana (`w_ma`, 5 pontos de cada lado) e a correção de curvatura que devolve cada ponto ao
+    raio original, com uma segunda média sobre as correções (`w_cc`, 3 pontos). É incremental: um
+    ponto corrigido fica final quando chegaram os `w_ma + w_cc + 1` pontos seguintes. O caminho
+    publicado são os pontos finais mais os amostrados que ainda esperam a correção.
+- **Seguidor** (`trail_follower.py`). O mesmo *pure pursuit* e a mesma lei de velocidade da B0, com
+  os mesmos parâmetros (`/**/follower` do `ftl.yaml`).
+  - **A antena do seguidor.** Ele compara com o caminho a própria antena: a base do `ftl/state`
+    (UKF), mais o braço da antena (TF `base_footprint → gnss_link`) girado pela rolagem e arfagem
+    da IMU, projetado no plano (`gnss.antenna_point`). É o ponto que o GNSS dele mediria, o mesmo
+    tipo de ponto que formou o caminho.
+  - **O veículo da frente pelo GNSS.** O último fix dele, projetado no caminho e avançado pela
+    velocidade entre os dois últimos fixes durante a idade do fix (`gnss.FixHistory`), dá o
+    espaçamento. Sem fix por `ahead_stale_after` (2,5 s), o trator para.
+  - **Trava na rampa.** O comando nunca passa da velocidade medida mais `max_lead` (1 m/s). Sem
+    essa trava, um trator com o controlador de tração atrasado na partida via o comando subir até
+    11,1 m/s parado e arrancava a 40 km/h.
+  - Publica `cmd_vel`, `ftl/gap` e `ftl/cross_track`.
+- **A escolha**: o argumento `method:=m0|m1` do `ftl.launch.py` (padrão `m0`) ou a chave
+  `ftl.method` do cenário; a condição dos sensores é a chave `sensors.condition`.
 
 ## road_follow: dirigindo pelas bordas da estrada
 
@@ -468,6 +512,7 @@ FTL e o `apply_scenario`.
 | `convoy.yaw` | `0.0` | rad, -pi a pi | Rumo da fila inteira. |
 | `sensors.profile` | `nominal` | `nominal`, `default` ou `ideal` | Perfil de GNSS e IMU. |
 | `sensors.camera_mount` | `single` | `single` ou `dual` | Uma câmera de 120 graus ou duas de 90. |
+| `sensors.condition` | `sensores_ideais` | `sensores_ideais` ou `sensores_campo` | Condição dos sensores; a de campo liga a IMU `mems` e a odometria `field` quando não foram dadas. |
 | `sensors.tag_family` | `36h11` | texto | Família das tags AprilTag. |
 | `sensors.tag_size` | `0.5` | m, 0,1 a 2 | Lado da tag. |
 | `degradation.gnss` | vazio | vazio ou perfil de gnss | Perfil de degradação do GNSS. |
@@ -481,8 +526,8 @@ FTL e o `apply_scenario`.
 | `route.enabled` | `false` | booleano | O líder percorre a rota do mundo; sem rota, recusa. |
 | `route.cruise_kmh` | `10.8` | km/h, 1 a 40 | Velocidade de cruzeiro do líder nas retas. |
 | `route.a_lat` | `1.0` | m/s², 0,2 a 3 | Aceleração lateral máxima; limita a velocidade. |
-| `ftl.localization` | `pose_estimator` | `pose_estimator` ou `ukf` | Localização de cada veículo: a B0 ou o UKF. |
-| `ftl.follower` | `pure_pursuit` | `pure_pursuit` ou `trail` | Seguidor: o da B0 ou o do trilho único. |
+| `ftl.localization` | `ukf` | `ukf` ou `pose_estimator` | Localização de cada veículo: o UKF do `robot_localization` ou o estimador da B0. |
+| `ftl.method` | `m0` | `m0` ou `m1` | Método: caminho em cascata pelo GNSS do veículo da frente ou caminho único montado pelo T1 com o GNSS do líder. |
 | `ftl.params_file` | vazio | caminho de um arquivo | Parâmetros dos nós do FTL; vazio: o padrão. |
 
 Os perfis de degradação vêm de `agri_sensor_degradation`. Um booleano não vale onde se espera um
