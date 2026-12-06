@@ -4,6 +4,8 @@ Testes do perfil de velocidade e do protocolo (F2.1, R2 e R3), sem ROS.
 - `profile.speed_profile(route, cruise, a_lat=1.0, decel=1.0, step=0.5)` devolve
   `(s, v)`: `v = min(cruzeiro, √(a_lat/|κ|))`, antecipado para trás com a desaceleração `decel`,
   para a velocidade nunca exigir frear mais que isso antes de uma curva.
+  Numa esquina viva (`route.corners`), `v = min(cruzeiro, √(a_lat·corner_radius))`, com
+  `corner_radius` 5 m por padrão (o menor raio da pickup).
 - `profile.speed_at(perfil, s)` interpola o perfil.
 - `protocol.spacing(gap=4.0)` é a distância entre `base_link` que deixa `gap` metros entre
   para-choques (balanços do URDF: trator −1,15/+2,81 m; pickup −1,12/+4,10 m).
@@ -24,6 +26,14 @@ def test_cruise_on_straights_and_limit_in_curves():
     first_leg = (2 * 205 - 2 * 24) / 2
     assert speed_at(profile, first_leg / 2) == pytest.approx(11.1)
     assert speed_at(profile, first_leg + 15.0) == pytest.approx(math.sqrt(24.0), rel=0.02)
+
+
+def test_square_corner_slows_to_the_leader_turning_radius():
+    r = route('citrus_farm_90_reto')
+    profile = speed_profile(r, cruise=3.0)
+    assert speed_at(profile, r.corners[0]) == pytest.approx(math.sqrt(5.0), abs=0.01)
+    assert speed_at(profile, r.corners[0] + 20.0) == pytest.approx(3.0)
+    assert speed_at(profile, 100.0) == pytest.approx(3.0)
 
 
 def test_slow_cruise_is_never_raised():

@@ -10,11 +10,17 @@ import math
 import numpy as np
 
 
-def speed_profile(route, cruise, a_lat=1.0, decel=1.0, step=0.5):
+# Raio com que o líder contorna uma esquina viva, em m: o menor que a pickup faz,
+# entre-eixos / tan(esterço máximo) = 3,09 / tan(0,52) = 5,4 m, arredondado para baixo.
+CORNER_RADIUS = 5.0
+
+
+def speed_profile(route, cruise, a_lat=1.0, decel=1.0, step=0.5, corner_radius=CORNER_RADIUS):
     """
     Calcula a velocidade-alvo ao longo da rota.
 
-    Em cada ponto, ``v = min(cruzeiro, sqrt(a_lat / |curvatura|))``. Depois, o perfil é
+    Em cada ponto, ``v = min(cruzeiro, sqrt(a_lat / |curvatura|))``; numa esquina viva
+    (``route.corners``), ``v = min(cruzeiro, sqrt(a_lat * corner_radius))``. Depois, o perfil é
     antecipado para trás: a velocidade nunca exige frear mais que ``decel`` antes de uma curva.
 
     Args:
@@ -23,6 +29,7 @@ def speed_profile(route, cruise, a_lat=1.0, decel=1.0, step=0.5):
         a_lat: Aceleração lateral máxima nas curvas, em m/s²; positiva.
         decel: Desaceleração máxima antes das curvas, em m/s²; positiva.
         step: Distância entre os pontos do perfil, em m; positiva.
+        corner_radius: Raio com que o líder contorna uma esquina viva, em m; positivo.
 
     Returns:
         ``(s, v)``: duas arrays, as distâncias ao longo da rota (m) e as velocidades (m/s).
@@ -33,6 +40,9 @@ def speed_profile(route, cruise, a_lat=1.0, decel=1.0, step=0.5):
     for i, position in enumerate(s):
         kappa = abs(route.curvature(position))
         v[i] = cruise if kappa < 1e-9 else min(cruise, math.sqrt(a_lat / kappa))
+    for corner in getattr(route, 'corners', []):
+        i = int(np.argmin(np.abs(s - corner)))
+        v[i] = min(v[i], cruise, math.sqrt(a_lat * corner_radius))
     for i in range(count - 2, -1, -1):
         v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2.0 * decel * (s[i + 1] - s[i])))
     return s, v

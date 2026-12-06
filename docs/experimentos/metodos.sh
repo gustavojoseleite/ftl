@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Campanha m0 × m1 (README, seção "Nomes"): os dois métodos nos mundos de 90, 60 e 30 graus, a
-# 10,8 km/h, com 4 tratores, nas condições sensores_ideais e sensores_campo, sementes 1, 2 e 3.
+# Campanha m0 × m1 (README, seção "Nomes"): os dois métodos no experimento base, a curva de 90 graus
+# com quina viva (citrus_farm_90_reto, raio 0, a pickup reduz a ~2,2 m/s na quina), a 10,8 km/h, com
+# 4 tratores, nas condições sensores_ideais e sensores_campo, sementes 1, 2 e 3.
 # A semente fixa também o ruído do GNSS do Gazebo, então m0 e m1 recebem os mesmos erros de sensor.
 #   m0: cada trator segue o caminho feito do gnss/fix cru do veículo da frente (cascata)
 #   m1: o T1 monta o caminho único do gnss/fix cru da pickup (amostragem + CCMA); todos o seguem
@@ -9,7 +10,8 @@
 # termina em `failed` (falha na partida da simulação) é guardada em <campanha>_falhas e refeita
 # até 3 vezes. A versão vem em CAMPAIGN, sem padrão, para não cair numa pasta antiga:
 #   CAMPAIGN=v4 metodos.sh  (os resultados ficam em experiments/v4)
-# METHODS, CONDS, WORLDS e SEEDS restringem a campanha, por exemplo METHODS=m1 WORLDS=90.
+# METHODS, CONDS, WORLDS e SEEDS mudam a campanha, por exemplo METHODS=m1 WORLDS='90 60 30' para as
+# curvas arredondadas (raios de 24, 26 e 30 m).
 source /opt/ros/jazzy/setup.bash; source /workspace/install/setup.bash
 set -uo pipefail
 export ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-74} GZ_PARTITION=metodos
@@ -26,7 +28,7 @@ run() {  # run <método> <mundo> <condição> <sementes>
     --seeds "$4" --label "${method}_p${w}_${cond}"
 }
 
-for w in ${WORLDS:-90 60 30}; do
+for w in ${WORLDS:-90_reto}; do
   for cond in ${CONDS:-sensores_ideais sensores_campo}; do
     for method in ${METHODS:-m0 m1}; do
       run "$method" "$w" "$cond" "${SEEDS:-1,2,3}"

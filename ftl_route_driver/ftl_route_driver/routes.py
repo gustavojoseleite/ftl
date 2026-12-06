@@ -4,7 +4,9 @@ Rotas do líder: a geometria que o motorista percorre e o relevo do mundo.
 Este módulo é Python puro, sem ``rclpy``, e roda nos testes (``test/test_routes.py``); o nó
 ``route_driver`` em ``node.py`` o usa. As rotas ``citrus_farm_30``, ``_60`` e ``_90`` são os
 perímetros dos mundos de mesmo nome, pela mesma fórmula do gerador dos mundos
-(``polygon_perimeter``), e ``citrus_farm`` é a volta ``lap`` do ``road_follow``.
+(``polygon_perimeter``), e ``citrus_farm`` é a volta ``lap`` do ``road_follow``. A
+``citrus_farm_90_reto`` é o perímetro de 90 graus com raio 0: cada curva é um vértice em ângulo
+reto, uma esquina (``corners``) em que o rumo da rota salta 90 graus.
 """
 
 import math
@@ -17,12 +19,13 @@ INRADIUS = 205.0  # raio inscrito dos perímetros, em m
 TERRAIN_PROFILE = [(-260, 14.0), (-195, 7.0), (-140, 1.0), (-90, -2.5), (-46, -1.2),
                    (-25, 0.0), (25, 0.0), (46, 1.4), (110, 8.0), (160, 10.5), (195, 7.0),
                    (260, 2.0)]
-# Perímetros: nome da rota, (ângulo de cada curva em graus, raio em m).
+# Perímetros: nome da rota, (ângulo de cada curva em graus, raio em m); raio 0 é esquina viva.
 PERIMETERS = {'citrus_farm_30': (30.0, 30.0), 'citrus_farm_60': (60.0, 26.0),
-              'citrus_farm_90': (90.0, 24.0)}
+              'citrus_farm_90': (90.0, 24.0), 'citrus_farm_90_reto': (90.0, 0.0)}
 # A volta do road_follow: retas e curvas à esquerda, (comprimento da reta em m, raio em m).
 LAP = [(268.0, 12.0), (244.0, 24.0), (244.0, 12.0), (262.0, 6.0)]
-ROUTES = ['citrus_farm', 'citrus_farm_30', 'citrus_farm_60', 'citrus_farm_90']
+ROUTES = ['citrus_farm', 'citrus_farm_30', 'citrus_farm_60', 'citrus_farm_90',
+          'citrus_farm_90_reto']
 
 
 def terrain_height(x):
@@ -52,7 +55,8 @@ class Route:
 
         Args:
             pieces: Lista de ``('straight', comprimento_m)`` e
-                ``('turn', graus, raio_m)``; graus positivos viram à esquerda.
+                ``('turn', graus, raio_m)``; graus positivos viram à esquerda e raio 0 é uma
+                esquina: o rumo salta ali, sem arco, e o ``s`` dela vai para ``corners``.
             start: ``(x, y, rumo)`` do início, com o rumo em rad.
         """
         self.pieces = [tuple(piece) for piece in pieces]
@@ -60,8 +64,15 @@ class Route:
         columns = [[], [], [], [], []]  # s, x, y, rumo, curvatura
         s = 0.0
         self._turns = []
+        self.corners = []
         self.turns_end = 0.0
         for piece in pieces:
+            if piece[0] == 'turn' and piece[2] == 0.0:
+                heading += math.radians(piece[1])
+                self._turns.append((piece[1], 0.0))
+                self.corners.append(s)
+                self.turns_end = s
+                continue
             if piece[0] == 'straight':
                 length, curvature = piece[1], 0.0
             else:

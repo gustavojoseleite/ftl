@@ -3,7 +3,7 @@ Testes das rotas do líder (F2.1, R1), sem ROS.
 
 `ftl_route_driver.routes`:
 - `ROUTES`: os nomes das rotas, iguais aos dos mundos sem `.sdf` (`citrus_farm`,
-  `citrus_farm_30`, `citrus_farm_60`, `citrus_farm_90`);
+  `citrus_farm_30`, `citrus_farm_60`, `citrus_farm_90`, `citrus_farm_90_reto`);
 - `route(nome)` devolve uma `Route`, com:
   - `length` (m), `start` (x, y, rumo em rad) e `turns()` (lista de (graus, raio));
   - `at(s)`, que dá (x, y, rumo) a `s` metros do início;
@@ -28,7 +28,7 @@ PERIMETERS = {'citrus_farm_30': (1315.9, 30.0, 12, -30.0),
 
 def test_names():
     assert sorted(ROUTES) == ['citrus_farm', 'citrus_farm_30', 'citrus_farm_60',
-                              'citrus_farm_90']
+                              'citrus_farm_90', 'citrus_farm_90_reto']
 
 
 @pytest.mark.parametrize('name', sorted(PERIMETERS))
@@ -115,3 +115,17 @@ def test_terrain_matches_the_world_generator():
     reference = generator.Terrain(profile)
     for x in range(-250, 251, 25):
         assert terrain_height(float(x)) == pytest.approx(reference.z(float(x)), abs=1e-6)
+
+
+def test_square_corners():
+    r = route('citrus_farm_90_reto')
+    assert r.length == pytest.approx(4 * 410.0 + 2.0, abs=0.5)
+    assert r.turns() == [pytest.approx((-90.0, 0.0))] * 4
+    assert r.corners == pytest.approx([205.0, 615.0, 1025.0, 1435.0], abs=0.2)
+    x, y, heading = r.at(204.0)
+    assert (x, y) == pytest.approx((-205.0, 204.0), abs=0.05)
+    assert heading == pytest.approx(math.pi / 2, abs=1e-6)
+    x, y, heading = r.at(206.0)
+    assert (x, y) == pytest.approx((-204.0, 205.0), abs=0.05)
+    assert heading == pytest.approx(0.0, abs=1e-6)
+    assert r.curvature(300.0) == pytest.approx(0.0)
