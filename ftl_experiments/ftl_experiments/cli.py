@@ -9,6 +9,7 @@ import signal
 import subprocess
 import time
 
+from ftl_analysis.contacts import record as record_contacts
 from ftl_bringup import scenario
 from ftl_experiments import campaign
 import rclpy
@@ -127,6 +128,10 @@ def main():
                            attempts=attempts, timing=timing)
         campaign.write_clock(run.path, deadline.samples)
         print(campaign.run_line(run.path, reason, timing), flush=True)
+        if reason != 'failed' and (Path(run.path) / 'bag').exists():
+            contact = record_contacts(run.path)['contact']
+            if contact:
+                print(f'{run.path} contato: {" ".join(contact)}', flush=True)
 
 
 if __name__ == '__main__':
