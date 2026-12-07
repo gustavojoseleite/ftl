@@ -2,7 +2,7 @@
 import math
 
 from ftl_trajectory.path import SharedPath
-from ftl_trajectory.trail_follower import command, TrailFollower
+from ftl_trajectory.trail_follower import braking_speed, command, TrailFollower
 import pytest
 
 PARAMS = dict(TrailFollower.DEFAULTS)
@@ -81,3 +81,53 @@ def test_command_does_not_wind_up_while_the_vehicle_is_stuck():
     # Andando, o comando sobe na rampa normal a partir do anterior.
     v2, *_ = command(path, (0.0, 0.0, 0.0, 3.0), (90.0, 0.0, 0.0, 3.0), {}, PARAMS, 3.0, 0.05)
     assert v2 == pytest.approx(3.0 + PARAMS['accel'] * 0.05)
+
+
+FIELD = dict(PARAMS, v_max=11.1)  # o ftl.yaml dos experimentos
+
+
+def _approach(x, v, ahead_x, ahead_v=0.0, ahead_decel=0.0, seconds=120.0, dt=0.05):
+    # Veículo perfeito (anda o que foi comandado) num trilho reto; devolve o menor espaçamento.
+    path = _line(400)
+    closest = ahead_x - x
+    for _ in range(int(seconds / dt)):
+        v, *_ = command(path, (x, 0.0, 0.0, v), (ahead_x, 0.0, 0.0, ahead_v), {}, FIELD, v, dt)
+        x += v * dt
+        ahead_x += ahead_v * dt
+        ahead_v = max(0.0, ahead_v - ahead_decel * dt)
+        closest = min(closest, ahead_x - x)
+    return closest, v
+
+
+def test_braking_speed():
+    # Parado à frente: v = √(2·b·(gap − min_gap)); com ele andando, soma a parada dele.
+    assert braking_speed(0.0, 55.0, 5.0, 1.0) == pytest.approx(10.0)
+    assert braking_speed(3.0, 9.0, 5.0, 1.0) == pytest.approx(math.sqrt(9.0 + 8.0))
+    assert braking_speed(2.0, 3.0, 5.0, 1.0) == pytest.approx(2.0)
+    assert braking_speed(-1.0, 3.0, 5.0, 1.0) == 0.0
+
+
+def test_command_stops_before_min_gap_coming_from_far_behind():
+    # A partida da v4: o T4 ~35 m atrás, o da frente parado na curva.
+    closest, v = _approach(0.0, 0.0, 35.0)
+    assert closest > FIELD['min_gap'] - 0.1
+    assert v == pytest.approx(0.0, abs=1e-6)
+    # Já a 11 m/s, 70 m atrás de um veículo parado.
+    closest, _ = _approach(0.0, 11.0, 70.0)
+    assert closest > FIELD['min_gap'] - 0.1
+
+
+def test_command_stops_when_the_vehicle_ahead_brakes_on_the_ramp():
+    # Os dois a 11 m/s, 12 m entre eles; o da frente freia a 1 m/s² até parar.
+    closest, _ = _approach(0.0, 11.0, 12.0, ahead_v=11.0, ahead_decel=1.0)
+    assert closest > FIELD['min_gap'] - 0.1
+
+
+def test_braking_cap_does_not_touch_the_steady_state():
+    # Em regime, a 3 m/s com até 6 m de erro de espaçamento, o comando é o da lei P da B0.
+    from ftl_follower_pure_pursuit.control import gap_speed
+    for v_ahead in (2.2, 3.0):
+        for gap in (5.5, 8.0, 10.0, 13.0, 16.0):
+            target = gap_speed(v_ahead, gap, FIELD['gap'], FIELD['k_gap'], FIELD['v_max'],
+                               FIELD['min_gap'])
+            assert braking_speed(v_ahead, gap, FIELD['min_gap'], FIELD['accel']) >= target

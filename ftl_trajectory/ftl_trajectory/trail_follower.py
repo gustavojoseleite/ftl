@@ -23,6 +23,10 @@ do veículo da frente; no m1, o caminho único que o primeiro trator monta do GN
   (``gnss.FixHistory``), menos a projeção da antena deste trator. O fix
   chega a 1 Hz; passados ``ahead_stale_after`` (2,5 s) sem fix, o trator para. Antes do começo e
   depois do fim do caminho, a projeção segue o trecho da ponta.
+- **Teto de frenagem.** A lei P manda até ``v_max`` quando o trator está muito atrás, e a rampa
+  freia a ``accel`` (1 m/s²): a 11 m/s são ~60 m para parar. Na partida das campanhas v4 e v5 o
+  T4 chegava assim no T3 parado na curva e batia. O comando fica abaixo de ``braking_speed``, a
+  maior velocidade da qual ainda dá para parar antes de ``min_gap`` freando na própria rampa.
 - **Rampa sem acúmulo (anti-windup).** O comando nunca passa da velocidade medida mais
   ``max_lead`` (1 m/s), e a rampa parte desse teto quando o comando anterior está acima dele.
   Sem a trava, com o veículo parado (o controlador de tração do T4 subiu 36 s atrasado numa volta
@@ -64,6 +68,20 @@ def _roll_pitch(q):
     return roll, pitch
 
 
+def braking_speed(v_ahead, gap, min_gap, decel):
+    """
+    Maior velocidade da qual o trator ainda para antes de ``min_gap`` freando na rampa.
+
+    Se os dois frearem a ``decel`` até parar, o de trás percorre ``v²/(2·decel)`` e o da frente
+    ``v_ahead²/(2·decel)``; a condição ``v²/(2·decel) <= gap - min_gap + v_ahead²/(2·decel)`` dá
+    ``v <= √(v_ahead² + 2·decel·(gap - min_gap))``. Com os dois na rampa, a condição se mantém
+    enquanto o de trás segue esse teto. Em regime (perto do espaçamento alvo) o teto fica acima da
+    lei P e não muda nada; ele só age quando o trator vem de longe, rápido demais para frear.
+    """
+    v_ahead = max(0.0, v_ahead)
+    return math.sqrt(v_ahead * v_ahead + 2.0 * decel * max(0.0, gap - min_gap))
+
+
 def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0, offset=0.0):
     """
     Calcula o comando de um ciclo do seguidor.
@@ -94,6 +112,7 @@ def command(path, me, ahead, hints, params, v_now, dt, ahead_age=0.0, offset=0.0
     gap = s_ahead + ahead[3] * ahead_age - s
     target = gap_speed(ahead[3], gap, params['gap'], params['k_gap'], params['v_max'],
                        params['min_gap'])
+    target = min(target, braking_speed(ahead[3], gap, params['min_gap'], params['accel']))
     ceiling = max(0.0, v_meas) + params['max_lead']
     v = 0.0 if target == 0.0 else min(ceiling, ramp(min(v_now, ceiling), target,
                                                     params['accel'], dt))
