@@ -92,6 +92,14 @@ def _trail(domain, smooth, points):
     return [(p.pose.position.x, p.pose.position.y) for p in paths[-1].poses]
 
 
+def test_smoothed_trail_starts_once_the_leader_moves(domain):
+    # Parado na origem, o fix oscila até 0,4 m; depois o líder anda para +y.
+    still = [(0.0, 0.0), (0.3, 0.1), (-0.2, 0.3), (0.1, -0.3), (0.35, 0.0)]
+    got = _trail(domain, 'true', still + [(0.0, float(k)) for k in range(1, 12)])
+    assert got[0][1] >= 0.5, got  # o primeiro ponto já é do líder andando
+    assert all(abs(x) < 0.05 for x, _ in got[:3]), got
+
+
 def test_raw_trail_from_the_gnss(domain):
     points = [(0.0, 0.0), (0.02, 0.01), (3.0, 0.0), (6.0, 0.0), (9.0, 0.5)]
     got = _trail(domain, 'false', points)

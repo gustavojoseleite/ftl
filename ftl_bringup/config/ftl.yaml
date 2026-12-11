@@ -38,7 +38,11 @@
     gap: 10.0                   # m ao longo do caminho, de base a base (= o espaçamento do comboio)
     min_gap: 5.0                # m: para abaixo disto, não importa o que o veículo da frente faça
     k_gap: 0.4                  # (m/s) por metro de erro do espaçamento
-    v_max: 11.1                 # m/s (40 km/h): a velocidade de transporte (D19)
+    v_max: 4.0                  # m/s (14,4 km/h). A velocidade de transporte (D19) é 11,1 m/s
+                                # (40 km/h), mas nos experimentos a pickup anda a 3 m/s e, com
+                                # 11,1 m/s, a partida virava uma corrida: o T4 chegava a ~10 m/s
+                                # atrás do T3 (contato na v7) e, no m1, a mira no próximo ponto
+                                # não segura o trator na estrada a essa velocidade.
     accel: 1.0                  # m/s^2 de rampa na velocidade comandada
     reach: 0.5                  # m: tolerância da mira next_point (m1); um ponto do caminho mais
                                 # perto que isto conta como alcançado

@@ -15,8 +15,11 @@ veículo mediu.
   pela amostragem adaptativa (``AdaptiveSampler``) e pelo CCMA (``Ccma``), uma vez só (D9), e
   todos os tratores seguem esse caminho. O rumo da amostragem é o da corda entre fixes a
   ``min_chord`` (0,5 m) ou mais um do outro (``gnss.ChordHeading``); parado, o ruído do fix não
-  dá rumo. O trilho publicado são os pontos corrigidos finais seguidos dos
-  pontos amostrados que ainda não têm correção final; os finais nunca mudam.
+  dá rumo. Enquanto o líder não andou ``min_chord`` desde o primeiro fix (parado na partida, ou
+  depois de o caminho recomeçar), nenhum fix entra: o caminho começa com o líder já em movimento,
+  e o primeiro trecho, que os tratores atrás dele prolongam para se medir, aponta para onde ele
+  foi, não para onde o ruído do GNSS parado apontou. O trilho publicado são os pontos corrigidos
+  finais seguidos dos pontos amostrados que ainda não têm correção final; os finais nunca mudam.
 
 No m1, um salto maior que ``max_jump`` (10 m) entre dois fixes recomeça o caminho, e um fix mais
 de ``max_back`` (0,5 m) atrás do último aceito, no rumo que o líder vinha tendo, fica de fora: o
@@ -100,7 +103,9 @@ class TrailPublisher(Node):
             return
         self.last = self.anchor = here
         yaw = self.heading.update(*here)
-        if self.sampler.offer(*here, 0.0 if yaw is None else yaw):
+        if yaw is None:  # ainda parado: o fix só oscila no lugar
+            return
+        if self.sampler.offer(*here, yaw):
             self.filter.add(*here)
 
     def _points(self):

@@ -1,7 +1,9 @@
 """A linha de base B0 congelada (F2.2, R1 a R4), conferida nos arquivos do repositório.
 
 - O launch usa o pacote `ftl_follower_pure_pursuit`; não sobra referência ao nome antigo.
-- No `ftl.yaml`, o `follower` vai até 11,1 m/s e a zona morta fica desligada (`uncertainty` 0).
+- No `ftl.yaml`, o `follower` vai até 4 m/s (a pickup dos experimentos anda a 3 m/s; com os 11,1 m/s
+  de transporte a partida virava uma corrida, campanha v7) e a zona morta fica desligada
+  (`uncertainty` 0).
 - O README tem a seção da B0, que diz o que ela é e como é comparada (seção 8.4 do plano).
 - A decisão D4 registra a revisão: arco e distância euclidiana, por parâmetro.
 """
@@ -22,7 +24,7 @@ def test_launch_uses_the_frozen_package():
 def test_follower_configuration():
     config = yaml.safe_load((REPO / 'ftl_bringup' / 'config' / 'ftl.yaml').read_text())
     params = config['/**/follower']['ros__parameters']
-    assert params['v_max'] == 11.1
+    assert params['v_max'] == 4.0
     assert params['uncertainty'] == 0.0
 
 
