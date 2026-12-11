@@ -2,7 +2,8 @@
 O trilho compartilhado como uma polilinha com comprimento de arco, para quem o segue.
 
 O seguidor projeta nele a própria posição e a do veículo da frente, mede a distância entre os
-dois ao longo do trilho e escolhe o alvo do *pure pursuit* a uma distância de visada adiante. A
+dois ao longo do trilho e escolhe o alvo do *pure pursuit*: o ponto a uma distância de visada
+adiante (``point_at``) ou o próximo ponto do trilho à frente (``next_point``). A
 projeção procura só numa janela em volta da última, para não saltar para outro trecho do trilho
 que passe perto (o começo e o fim de uma volta, por exemplo).
 """
@@ -84,3 +85,13 @@ class SharedPath:
         (ax, ay), (bx, by) = self.points[k], self.points[k + 1]
         t = (s - self.s[k]) / (self.s[k + 1] - self.s[k])
         return ax + t * (bx - ax), ay + t * (by - ay)
+
+    def next_point(self, s, reach):
+        """
+        Dá o primeiro ponto do trilho mais de ``reach`` adiante do comprimento de arco ``s``.
+
+        É o alvo de quem segue o trilho ponto a ponto: um ponto a menos de ``reach`` (a tolerância)
+        já conta como alcançado, e o alvo passa ao seguinte. Depois do último, dá o último.
+        """
+        k = bisect.bisect_right(self.s, s + reach)
+        return self.points[min(k, len(self.points) - 1)]

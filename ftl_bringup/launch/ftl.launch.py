@@ -14,14 +14,15 @@ O que roda:
     o líder            road_follow      dirige pelos carreadores usando a câmera
                        (com `road_follow:=false` fica de fora, como nos experimentos com rota,
                        em que o route_driver dirige o líder)
-    m0, cada trator    trail_publisher  caminho cru do gnss/fix do veículo da frente
-                       follower         trail_follower no próprio ftl/trail
+    m0, cada trator    follower         trail_follower mirando o último gnss/fix do veículo da
+                                        frente, sem caminho (aim fix)
     m1, o T1           trail_publisher  caminho único do gnss/fix do líder, amostrado e com CCMA
-    m1, cada trator    follower         trail_follower no ftl/trail do T1
+    m1, cada trator    follower         trail_follower no ftl/trail do T1, ponto a ponto
+                                        (aim next_point)
 
-Nos dois métodos o seguidor é o mesmo (ftl_trajectory/trail_follower) e mede o espaçamento pelo
-gnss/fix do veículo imediatamente à frente; quem monta qual caminho vem de
-`ftl_bringup.methods.plan`.
+Nos dois métodos o seguidor é o mesmo nó (ftl_trajectory/trail_follower) e mede o espaçamento
+pelo gnss/fix do veículo imediatamente à frente; quem monta qual caminho e a mira de cada um vêm
+de `ftl_bringup.methods.plan`.
 
 A fila é líder, <prefixo>_1, <prefixo>_2, ... e cada seguidor segue o que vai à
 sua frente: tractor_1 segue a pickup, tractor_2 segue tractor_1. Esses nomes são
@@ -84,10 +85,10 @@ def launch_setup(context, *args, **kwargs):
                           name="trail_publisher", namespace=ns,
                           parameters=[*common, {"source": source, "smooth": smooth}],
                           remappings=TF_REMAPS, output="screen"))
-    for ns, ahead, trail in roles["followers"]:
+    for ns, ahead, trail, aim in roles["followers"]:
         nodes.append(Node(package="ftl_trajectory", executable="trail_follower",
                           name="follower", namespace=ns,
-                          parameters=[*common, {"ahead": ahead, "trail": trail}],
+                          parameters=[*common, {"ahead": ahead, "trail": trail, "aim": aim}],
                           remappings=TF_REMAPS, output="screen"))
     return nodes
 
@@ -110,8 +111,9 @@ def generate_launch_description():
         DeclareLaunchArgument("localization", default_value="ukf",
                               description="ukf (ftl_localization) or pose_estimator (B0)."),
         DeclareLaunchArgument("method", default_value="m0",
-                              description="m0 (cascade, path from the GNSS of the vehicle ahead) "
-                                          "or m1 (single path built by the first tractor)."),
+                              description="m0 (cascade, aims at the last GNSS fix of the vehicle "
+                                          "ahead) or m1 (single path built by the first tractor, "
+                                          "followed point by point)."),
         DeclareLaunchArgument("road_follow", default_value="true",
                               description="false when another node drives the leader "
                                           "(the route_driver of the experiments)."),

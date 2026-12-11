@@ -131,3 +131,61 @@ def test_braking_cap_does_not_touch_the_steady_state():
             target = gap_speed(v_ahead, gap, FIELD['gap'], FIELD['k_gap'], FIELD['v_max'],
                                FIELD['min_gap'])
             assert braking_speed(v_ahead, gap, FIELD['min_gap'], FIELD['accel']) >= target
+
+
+def test_next_point_skips_the_points_within_reach():
+    path = _line()
+    assert path.next_point(10.2, 0.5) == (11.0, 0.0)
+    assert path.next_point(10.6, 0.5) == (12.0, 0.0)  # o 11 está a 0,4 m: já alcançado
+    assert path.next_point(-5.0, 0.5) == (0.0, 0.0)
+    assert path.next_point(60.0, 0.5) == (49.0, 0.0)
+
+
+def test_command_with_aim_fix_has_no_path():
+    params = dict(PARAMS, aim='fix')
+    # Sem caminho: o alvo é o fix, à esquerda e à frente; o espaçamento é em linha reta.
+    v, omega, gap, lateral = command(None, (20.0, 0.0, 0.0, 2.0), (30.0, 5.0, 0.0, 2.0), {},
+                                     params, 2.0, 0.05, ahead_age=0.5)
+    assert gap == pytest.approx(math.hypot(10.0, 5.0) + 1.0)
+    assert omega > 0.0
+    assert math.isnan(lateral)
+    # Atrás do fix, alinhado: não esterça; perto demais: para.
+    _, omega, *_ = command(None, (20.0, 0.0, 0.0, 2.0), (30.0, 0.0, 0.0, 2.0), {}, params, 2.0,
+                           0.05)
+    assert omega == pytest.approx(0.0)
+    v, *_ = command(None, (20.0, 0.0, 0.0, 2.0), (24.0, 0.0, 0.0, 2.0), {}, params, 2.0, 0.05)
+    assert v == 0.0
+
+
+def test_command_with_aim_next_point_steers_harder_than_the_lookahead():
+    path = _line(100)
+    me, ahead = (20.2, 1.0, 0.0, 2.0), (30.0, 0.0, 0.0, 2.0)
+    _, near, _, _ = command(path, me, ahead, {}, dict(PARAMS, aim='next_point'), 2.0, 0.05)
+    _, far, _, _ = command(path, me, ahead, {}, PARAMS, 2.0, 0.05)
+    assert near < far < 0.0  # o alvo em (21, 0) está mais perto que o da visada, em (26,2, 0)
+    with pytest.raises(ValueError, match='aim'):
+        command(path, me, ahead, {}, dict(PARAMS, aim='direct'), 2.0, 0.05)
+
+
+def _corner_cut(aim, radius=5.4, v=2.2, dt=0.02):
+    """Corte de um trator cinemático numa quina arredondada à direita, alvo 10 m adiante."""
+    pts = [(-40.0 + 0.5 * k, 0.0) for k in range(80)]
+    pts += [(radius * math.sin(a), -radius + radius * math.cos(a))
+            for a in (math.pi / 2 * k / 30 for k in range(31))][1:]
+    pts += [(radius, -radius - 0.5 * k) for k in range(1, 80)]
+    path = SharedPath(pts)
+    params = dict(PARAMS, aim=aim)
+    x, y, yaw, cut, hints = -30.0, 0.0, 0.0, 0.0, {}
+    for _ in range(int(60.0 / v / dt)):
+        s, lateral = path.project(x, y, hints.get('me'))
+        ahead = (*path.point_at(s + 10.0), 0.0, v)
+        _, omega, _, lateral = command(path, (x, y, yaw, v), ahead, hints, params, v, dt)
+        if -10.0 < x < radius + 10.0 and y > -radius - 10.0:
+            cut = max(cut, -lateral)
+        x, y, yaw = x + v * math.cos(yaw) * dt, y + v * math.sin(yaw) * dt, yaw + omega * dt
+    return cut
+
+
+def test_next_point_follows_a_tight_corner_that_the_lookahead_cuts():
+    assert _corner_cut('lookahead') > 0.5
+    assert _corner_cut('next_point') < 0.15

@@ -3,9 +3,12 @@
 # com quina viva (citrus_farm_90_reto, raio 0, a pickup reduz a ~2,2 m/s na quina), a 10,8 km/h, com
 # 4 tratores, nas condições sensores_ideais e sensores_campo, sementes 1, 2 e 3.
 # A semente fixa também o ruído do GNSS do Gazebo, então m0 e m1 recebem os mesmos erros de sensor.
-#   m0: cada trator segue o caminho feito do gnss/fix cru do veículo da frente (cascata)
+#   m0: sem caminho; cada trator mira o último gnss/fix do veículo da frente (cascata, aim fix)
 #   m1: o T1 monta o caminho único do gnss/fix cru da pickup (amostragem + CCMA); todos o seguem
-# Nos dois: robot_localization em todo veículo, GNSS a 1 Hz e o mesmo trail_follower.
+#       ponto a ponto, com tolerância de 0,5 m (aim next_point)
+# Nos dois: robot_localization em todo veículo, GNSS a 1 Hz e o mesmo trail_follower. Até a v6, os
+# dois seguiam um caminho com visada de 4 m + 1 s·v (aim lookahead), e o m0 montava um caminho
+# com os fixes do veículo da frente.
 # Rótulos: <método>_p<ângulo>_<condição>, por exemplo m1_p90_sensores_campo. Uma execução que
 # termina em `failed` (falha na partida da simulação) é guardada em <campanha>_falhas e refeita
 # até 3 vezes. A versão vem em CAMPAIGN, sem padrão, para não cair numa pasta antiga:

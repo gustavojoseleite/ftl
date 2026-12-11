@@ -19,7 +19,7 @@
     fix_samples: 25             # fixes na média, parado, para o ponto inicial
     fix_alpha: 0.05             # puxada para cada fix: constante de tempo de 4 s a 5 Hz
 
-/**/trail_publisher:            # m0: cada trator; m1: o primeiro trator
+/**/trail_publisher:            # só no m1, no primeiro trator
   ros__parameters:
     datum_lat: -20.9494         # o mesmo `datum` do gnss_odometry: o caminho cai no `ftl_map`
     datum_lon: -48.4794
@@ -30,7 +30,7 @@
     w_ma: 2
     w_cc: 1
 
-/**/follower:                   # cada seguidor (o trail_follower, igual em m0 e m1)
+/**/follower:                   # cada seguidor (o trail_follower; a mira `aim` vem do método)
   ros__parameters:
     datum_lat: -20.9494
     datum_lon: -48.4794
@@ -40,7 +40,9 @@
     k_gap: 0.4                  # (m/s) por metro de erro do espaçamento
     v_max: 11.1                 # m/s (40 km/h): a velocidade de transporte (D19)
     accel: 1.0                  # m/s^2 de rampa na velocidade comandada
-    lookahead_min: 4.0          # m, `pure pursuit` parado
+    reach: 0.5                  # m: tolerância da mira next_point (m1); um ponto do caminho mais
+                                # perto que isto conta como alcançado
+    lookahead_min: 4.0          # m, `pure pursuit` parado (só na mira lookahead, a da v6)
     lookahead_gain: 1.0         # s: + isto vezes a velocidade
     lookahead_max: 10.0         # m
     min_radius: 3.2             # m: o círculo de giro do trator com a direção toda esterçada

@@ -8,9 +8,10 @@ Os métodos m0 e m1 e as condições de sensores no cenário e no launch (metodo
 - ``ftl_arguments`` passa ``method`` e ``localization`` ao ``ftl.launch.py``.
 - ``ftl_bringup.methods.plan(method, leader, followers)`` diz quem monta cada caminho e quem
   segue qual: ``publishers`` é a lista ``(namespace, source, smooth)`` e ``followers`` a lista
-  ``(namespace, ahead, trail)``.
-- m0: um ``trail_publisher`` em cada trator e um ``follower`` em cada trator; m1: o
-  ``trail_publisher`` só no T1. Nos dois, ``ukf`` e ``gnss_odometry`` em todo veículo e nenhum
+  ``(namespace, ahead, trail, aim)``: no m0 sem caminho e com a mira ``fix``, no m1 com o caminho
+  do T1 e a mira ``next_point``.
+- m0: um ``follower`` em cada trator e nenhum ``trail_publisher``; m1: o ``trail_publisher`` só
+  no T1. Nos dois, ``ukf`` e ``gnss_odometry`` em todo veículo e nenhum
   ``pose_estimator``.
 """
 import os
@@ -57,20 +58,18 @@ def test_ftl_arguments():
 
 def test_plan_m0_is_a_cascade():
     got = plan('m0', 'pickup', ['tractor_1', 'tractor_2', 'tractor_3'])
-    assert got['publishers'] == [('tractor_1', '/pickup', False),
-                                 ('tractor_2', '/tractor_1', False),
-                                 ('tractor_3', '/tractor_2', False)]
-    assert got['followers'] == [('tractor_1', '/pickup', '/tractor_1/ftl/trail'),
-                                ('tractor_2', '/tractor_1', '/tractor_2/ftl/trail'),
-                                ('tractor_3', '/tractor_2', '/tractor_3/ftl/trail')]
+    assert got['publishers'] == []
+    assert got['followers'] == [('tractor_1', '/pickup', '', 'fix'),
+                                ('tractor_2', '/tractor_1', '', 'fix'),
+                                ('tractor_3', '/tractor_2', '', 'fix')]
 
 
 def test_plan_m1_is_one_path():
     got = plan('m1', 'pickup', ['tractor_1', 'tractor_2', 'tractor_3'])
     assert got['publishers'] == [('tractor_1', '/pickup', True)]
-    assert got['followers'] == [('tractor_1', '/pickup', '/tractor_1/ftl/trail'),
-                                ('tractor_2', '/tractor_1', '/tractor_1/ftl/trail'),
-                                ('tractor_3', '/tractor_2', '/tractor_1/ftl/trail')]
+    assert got['followers'] == [('tractor_1', '/pickup', '/tractor_1/ftl/trail', 'next_point'),
+                                ('tractor_2', '/tractor_1', '/tractor_1/ftl/trail', 'next_point'),
+                                ('tractor_3', '/tractor_2', '/tractor_1/ftl/trail', 'next_point')]
     with pytest.raises(ValueError, match='b0'):
         plan('b0', 'pickup', ['tractor_1'])
 
@@ -111,10 +110,10 @@ def _common(found, followers):
         assert f'/{vehicle}/follower' in found, found
 
 
-def test_launch_m0_builds_a_path_in_every_tractor():
+def test_launch_m0_builds_no_path():
     found = _nodes(['method:=m0', 'followers:=2'])
     _common(found, ('tractor_1', 'tractor_2'))
-    assert '/tractor_1/trail_publisher' in found and '/tractor_2/trail_publisher' in found, found
+    assert not any(name.endswith('/trail_publisher') for name in found), found
 
 
 def test_launch_m1_builds_one_path_in_the_first_tractor():

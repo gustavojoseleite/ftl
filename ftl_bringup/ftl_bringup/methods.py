@@ -1,10 +1,11 @@
 """
-Quem monta cada caminho e quem segue qual, nos métodos m0 e m1.
+Quem monta cada caminho, quem segue qual e com que mira, nos métodos m0 e m1.
 
-- **m0, cascata.** Cada trator monta o próprio caminho com o GNSS cru do veículo da frente (o T1 com
-  o da pickup, o T2 com o do T1, ...) e o segue. O erro de um trator vira o caminho do seguinte.
+- **m0, cascata sem caminho.** Nenhum caminho é montado: cada trator mira o último fix de GNSS do
+  veículo da frente (o T1 o da pickup, o T2 o do T1, ...), mira ``fix`` do ``trail_follower``.
+  O erro de um trator vira o alvo do seguinte.
 - **m1, caminho único.** Só o primeiro trator monta o caminho, com o GNSS da pickup, amostrado e
-  suavizado uma vez (D9); todos os tratores seguem esse caminho.
+  suavizado uma vez (D9); todos os tratores o seguem ponto a ponto, mira ``next_point``.
 
 Nos dois, cada trator mede o espaçamento pelo GNSS do veículo imediatamente à frente.
 """
@@ -23,7 +24,8 @@ def plan(method, leader, followers):
 
     Returns:
         ``{'publishers': [(namespace, source, smooth)], 'followers': [(namespace, ahead,
-        trail)]}``, com ``source`` e ``ahead`` como ``/<namespace>``.
+        trail, aim)]}``, com ``source`` e ``ahead`` como ``/<namespace>``; no m0 ``trail`` é
+        ``''``.
 
     Raises:
         ValueError: Se o método não for ``m0`` nem ``m1``.
@@ -32,10 +34,9 @@ def plan(method, leader, followers):
         raise ValueError(f'method: {method!r} is not m0 or m1')
     ahead = [f'/{name}' for name in [leader, *followers[:-1]]]
     if method == 'm0':
-        publishers = [(name, source, False) for name, source in zip(followers, ahead)]
-        trails = [f'/{name}/ftl/trail' for name in followers]
+        publishers, trail, aim = [], '', 'fix'
     else:
         publishers = [(followers[0], f'/{leader}', True)] if followers else []
-        trails = [f'/{followers[0]}/ftl/trail'] * len(followers)
+        trail, aim = (f'/{followers[0]}/ftl/trail' if followers else ''), 'next_point'
     return {'publishers': publishers,
-            'followers': list(zip(followers, ahead, trails))}
+            'followers': [(name, source, trail, aim) for name, source in zip(followers, ahead)]}
